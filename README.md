@@ -27,33 +27,28 @@
 
 unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It finds the videos and pictures on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites with `yt-dlp` installed on your computer. It also has a preview tab, puts what's on your screen right now at the top of the list, and names Instagram downloads by account, date and post.
 
-## install (brave / chrome / edge)
+## install (brave / chrome / edge / vivaldi)
 
 > [!IMPORTANT]
 > **YouTube downloads need `yt-dlp`** installed on your computer. Everything else works without it. See [youtube / yt-dlp](#youtube--yt-dlp).
 
-1. Open `brave://extensions` (or `chrome://extensions`).
-2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** and pick this folder. The `key` in `manifest.json` keeps the extension ID fixed (`ifngahlaebgempilfomgonfedmpenfgb`), which the yt-dlp helper needs.
+1. Download `unigrb-<version>-chromium.zip` from the [latest release](https://github.com/cgiangreco/unigrb/releases/latest) and unzip it into a folder you'll keep (the browser loads it from there).
+2. Open `brave://extensions` (or `chrome://extensions`) and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and pick the unzipped folder.
 4. Pin the extension. The badge shows how many videos the current tab has.
 
-After editing the code, click the reload icon on the extension card, then reload the tabs you want to use it on.
+To update, unzip the new version over the old folder and click the reload icon on the extension card. Your history and settings stay.
 
 ## install (firefox 140+)
 
 > [!IMPORTANT]
 > **YouTube downloads need `yt-dlp`** installed on your computer. Everything else works without it. See [youtube / yt-dlp](#youtube--yt-dlp).
 
-Firefox only keeps extensions that Mozilla has signed.
+1. Download `unigrb-<version>.xpi` from the [latest release](https://github.com/cgiangreco/unigrb/releases/latest).
+2. Open it in Firefox (or drag it onto a Firefox window) and confirm.
+3. If the popup asks for access to all websites, click **allow**.
 
-1. Build the package: `python3 tools/build.py`, which writes `dist/unigrb-<version>-firefox.zip`.
-2. Sign it privately: on [addons.mozilla.org/developers](https://addons.mozilla.org/developers/), choose **Submit a New Add-on → On your own** and upload the zip. It isn't listed anywhere. Download the signed `.xpi` when it's ready.
-3. Open the `.xpi` in Firefox (or drag it onto a Firefox window) to install it.
-4. If the popup asks for access to all websites, click **allow**.
-
-For quick testing without signing: `about:debugging` → This Firefox → **Load Temporary Add-on** → pick the zip. It's removed when Firefox restarts.
-
-New version: bump `version` in `manifest.json`, rebuild, and upload it to the same add-on on AMO.
+The `.xpi` is signed by Mozilla, so it installs in normal Firefox. It isn't listed on the add-ons site; you only get it here.
 
 ## youtube / yt-dlp
 
@@ -78,7 +73,7 @@ That's all you need: on YouTube the button says **copy command**. Paste it into 
 
 For tech-savvy users who want YouTube to download right in the popup: with the helper you get a progress bar, **saved ✓** to open the file, the download history and replace/keep both, just like other sites. Files go to `Downloads/YouTube/` (or `Downloads/yt-dlp/`).
 
-Run `native/install.sh` once, then restart the browser. It registers a small Python script (`native/unigrb_host.py`) that connects the extension to yt-dlp, for Brave, Chrome, Chromium, Vivaldi, Edge, Firefox, LibreWolf and Floorp. Run it again if you move the folder. Settings shows whether it's connected. The helper only runs on Linux for now.
+The helper isn't in the extension zips: get it from the repo (clone it, or **Source code (zip)** on the release page) and keep that folder. Run `native/install.sh` once, then restart the browser. It registers a small Python script (`native/unigrb_host.py`) that connects the extension to yt-dlp, for Brave, Chrome, Chromium, Vivaldi, Edge, Firefox, LibreWolf and Floorp. Run it again if you move the folder. Settings shows whether it's connected. The helper only runs on Linux for now.
 
 - For age-restricted, private or members-only videos, it retries once with your browser's cookies.
 - It uses the newest yt-dlp it finds (`/usr/bin`, `/usr/local/bin`, `~/.local/bin`) and only opens or deletes files inside your Downloads folder.
@@ -151,6 +146,12 @@ HLS streams open a downloader tab that fetches all segments (6 at a time), decry
 - `native/`: the yt-dlp helper and its installer
 - `tools/build.py`: builds the Firefox and Chromium upload zips into `dist/`
 - `hls.*`: HLS segment downloader
+
+## development
+
+- **Brave / Chrome:** load this repo folder with **Load unpacked**. The `key` in `manifest.json` keeps the extension ID fixed (`ifngahlaebgempilfomgonfedmpenfgb`), which the helper needs. After editing, reload the extension card and the tabs you test on.
+- **Firefox:** `about:debugging` → This Firefox → **Load Temporary Add-on** → pick `dist/unigrb-<version>-firefox.zip`. It's removed when Firefox restarts.
+- **Release:** bump `version` in `manifest.json`, run `python3 tools/build.py`, upload the Firefox zip to the add-on on [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) (distribution: **On your own**) to get the signed `.xpi`, then attach the Chromium zip and the `.xpi` to a GitHub release.
 
 ## translations
 

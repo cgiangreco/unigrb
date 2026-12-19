@@ -2,7 +2,7 @@
 """Builds the upload packages into dist/.
 
   dist/unigrb-<version>-firefox.zip   upload to addons.mozilla.org (rename to .xpi works too)
-  dist/unigrb-<version>-chromium.zip  for Chrome Web Store / sharing (unpacked loading needs no build)
+  dist/unigrb-<version>-chromium.zip  for GitHub releases (unzip, then load unpacked)
 
 manifest.json in the repo is the Chromium manifest. The Firefox package gets a
 rewritten copy: no "key"/"minimum_chrome_version", an event-page background
@@ -79,9 +79,9 @@ def main():
     ff = os.path.join(DIST, f"unigrb-{ver}-firefox.zip")
     cr = os.path.join(DIST, f"unigrb-{ver}-chromium.zip")
     write_zip(ff, firefox_manifest(m), names)
-    store = dict(m)
-    store.pop("key", None)  # the Chrome Web Store assigns its own ID and rejects "key"
-    write_zip(cr, store, names)
+    # Keeps "key": loaded unpacked from a release, the extension gets the same ID as from
+    # the repo, which the yt-dlp helper checks. (Not for the Chrome Web Store, which rejects it.)
+    write_zip(cr, m, names)
     print(f"{len(names) + 1} files")
     print(os.path.relpath(ff, ROOT))
     print(os.path.relpath(cr, ROOT))
