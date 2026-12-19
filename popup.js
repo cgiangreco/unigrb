@@ -7,6 +7,9 @@ let filter = 'video';
 const status = new Map();
 const QUALITIES = ['best', '2160', '1440', '1080', '720', '480', '360', 'mp3', 'm4a'];
 let ytQuality = 'best';
+// While a quality dropdown is open, list refreshes wait (rebuilding would close it).
+let selectOpen = false;
+let renderPending = false;
 
 function qualityLabel(q) {
   return q === 'best' ? t('q.best') : q === '2160' ? '4k' : /^\d+$/.test(q) ? q + 'p' : q;
@@ -25,11 +28,20 @@ function setStatus(text) {
 function qualitySelect() {
   const select = el('select', { class: 'quality', title: t('q.label') },
     QUALITIES.map((v) => el('option', { value: v, textContent: qualityLabel(v), selected: v === ytQuality })));
+  select.addEventListener('mousedown', () => (selectOpen = true));
+  select.addEventListener('keydown', () => (selectOpen = true));
   select.addEventListener('change', () => {
     ytQuality = select.value;
     chrome.storage.local.set({ ytQuality });
+    selectOpen = false;
+    render(); // right away, so the ↻ tooltip shows the new quality
   });
-  select.addEventListener('blur', () => render());
+  // Closed without picking: catch up on refreshes we held back, but not in the
+  // middle of a click on another button (rebuilding then would swallow it).
+  select.addEventListener('blur', () => {
+    selectOpen = false;
+    if (renderPending) setTimeout(render, 400);
+  });
   return select;
 }
 
@@ -132,8 +144,11 @@ function actionsFor(i) {
 // ---------- list ----------
 
 function render() {
-  // Don't rebuild the list under an open quality dropdown; it re-renders on blur.
-  if (document.activeElement && document.activeElement.tagName === 'SELECT') return;
+  if (selectOpen) {
+    renderPending = true;
+    return;
+  }
+  renderPending = false;
   const videos = items.filter(isVideo);
   const images = items.filter((i) => !isVideo(i));
   $('#tab-video .n').textContent = videos.length;

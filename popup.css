@@ -259,3 +259,4 @@ footer:empty { display: none; }
 .icon-btn.ok { color: var(--ok); }
 .actions .dl.done { cursor: pointer; }
 .actions .dl.done:hover { border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
+#page { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 270px; font-size: 12.5px; }

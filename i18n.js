@@ -8,7 +8,7 @@ const I18N = (() => {
   const STRINGS = {
     en: {
       'app.settings': 'settings',
-      'popup.page': 'yt-dlp this page',
+      'popup.page': 'no results? yt-dlp this page',
       'popup.page_tip': "download this page's video with yt-dlp (works on youtube and 1000+ other sites)",
       'popup.clear': 'clear',
       'popup.clear_tip': 'forget everything found on this tab',
@@ -138,7 +138,7 @@ const I18N = (() => {
 
     de: {
       'app.settings': 'einstellungen',
-      'popup.page': 'seite mit yt-dlp laden',
+      'popup.page': 'nichts gefunden? seite mit yt-dlp laden',
       'popup.page_tip': 'das video dieser seite mit yt-dlp herunterladen (funktioniert mit youtube und über 1000 anderen seiten)',
       'popup.clear': 'leeren',
       'popup.clear_tip': 'alles vergessen, was auf diesem tab gefunden wurde',
@@ -268,7 +268,7 @@ const I18N = (() => {
 
     fr: {
       'app.settings': 'paramètres',
-      'popup.page': 'yt-dlp sur cette page',
+      'popup.page': 'aucun résultat ? yt-dlp sur cette page',
       'popup.page_tip': 'télécharger la vidéo de cette page avec yt-dlp (marche sur youtube et plus de 1000 autres sites)',
       'popup.clear': 'vider',
       'popup.clear_tip': 'oublier tout ce qui a été trouvé sur cet onglet',
@@ -398,7 +398,7 @@ const I18N = (() => {
 
     es: {
       'app.settings': 'ajustes',
-      'popup.page': 'yt-dlp en esta página',
+      'popup.page': '¿sin resultados? yt-dlp en esta página',
       'popup.page_tip': 'descargar el vídeo de esta página con yt-dlp (funciona en youtube y más de 1000 sitios)',
       'popup.clear': 'vaciar',
       'popup.clear_tip': 'olvidar todo lo encontrado en esta pestaña',
@@ -528,7 +528,7 @@ const I18N = (() => {
 
     it: {
       'app.settings': 'impostazioni',
-      'popup.page': 'yt-dlp su questa pagina',
+      'popup.page': 'nessun risultato? yt-dlp su questa pagina',
       'popup.page_tip': 'scarica il video di questa pagina con yt-dlp (funziona su youtube e oltre 1000 altri siti)',
       'popup.clear': 'svuota',
       'popup.clear_tip': 'dimentica tutto ciò che è stato trovato in questa scheda',
@@ -658,7 +658,7 @@ const I18N = (() => {
 
     pt: {
       'app.settings': 'configurações',
-      'popup.page': 'yt-dlp nesta página',
+      'popup.page': 'sem resultados? yt-dlp nesta página',
       'popup.page_tip': 'baixar o vídeo desta página com yt-dlp (funciona no youtube e em mais de 1000 sites)',
       'popup.clear': 'limpar',
       'popup.clear_tip': 'esquecer tudo o que foi encontrado nesta aba',
@@ -788,7 +788,7 @@ const I18N = (() => {
 
     nl: {
       'app.settings': 'instellingen',
-      'popup.page': 'yt-dlp op deze pagina',
+      'popup.page': 'geen resultaten? yt-dlp op deze pagina',
       'popup.page_tip': 'de video van deze pagina downloaden met yt-dlp (werkt op youtube en meer dan 1000 andere sites)',
       'popup.clear': 'wissen',
       'popup.clear_tip': 'alles vergeten wat op dit tabblad is gevonden',
@@ -918,7 +918,7 @@ const I18N = (() => {
 
     pl: {
       'app.settings': 'ustawienia',
-      'popup.page': 'yt-dlp na tej stronie',
+      'popup.page': 'brak wyników? yt-dlp na tej stronie',
       'popup.page_tip': 'pobierz wideo z tej strony przez yt-dlp (działa na youtube i ponad 1000 innych stronach)',
       'popup.clear': 'wyczyść',
       'popup.clear_tip': 'zapomnij wszystko, co znaleziono w tej karcie',
@@ -1048,7 +1048,7 @@ const I18N = (() => {
 
     tr: {
       'app.settings': 'ayarlar',
-      'popup.page': 'bu sayfayı yt-dlp ile indir',
+      'popup.page': 'sonuç yok mu? bu sayfayı yt-dlp ile indir',
       'popup.page_tip': 'bu sayfanın videosunu yt-dlp ile indir (youtube ve 1000’den fazla sitede çalışır)',
       'popup.clear': 'temizle',
       'popup.clear_tip': 'bu sekmede bulunan her şeyi unut',
@@ -1178,7 +1178,7 @@ const I18N = (() => {
 
     ru: {
       'app.settings': 'настройки',
-      'popup.page': 'yt-dlp для этой страницы',
+      'popup.page': 'ничего не нашлось? yt-dlp для этой страницы',
       'popup.page_tip': 'скачать видео с этой страницы через yt-dlp (работает на youtube и ещё 1000+ сайтах)',
       'popup.clear': 'очистить',
       'popup.clear_tip': 'забыть всё, что найдено на этой вкладке',
@@ -1308,7 +1308,7 @@ const I18N = (() => {
 
     ja: {
       'app.settings': '設定',
-      'popup.page': 'このページを yt-dlp で',
+      'popup.page': '見つからない？このページを yt-dlp で',
       'popup.page_tip': 'このページの動画を yt-dlp でダウンロード（youtube など 1000 以上のサイトに対応）',
       'popup.clear': 'クリア',
       'popup.clear_tip': 'このタブで見つけたものをすべて消去',
@@ -1438,7 +1438,7 @@ const I18N = (() => {
 
     zh: {
       'app.settings': '设置',
-      'popup.page': '用 yt-dlp 下载此页',
+      'popup.page': '没找到？用 yt-dlp 下载此页',
       'popup.page_tip': '用 yt-dlp 下载此页面的视频（支持 youtube 等 1000 多个网站）',
       'popup.clear': '清空',
       'popup.clear_tip': '清除此标签页中找到的所有内容',
@@ -1568,7 +1568,7 @@ const I18N = (() => {
 
     ko: {
       'app.settings': '설정',
-      'popup.page': '이 페이지를 yt-dlp로',
+      'popup.page': '결과가 없나요? 이 페이지를 yt-dlp로',
       'popup.page_tip': '이 페이지의 동영상을 yt-dlp로 다운로드 (youtube 등 1000개 이상의 사이트 지원)',
       'popup.clear': '지우기',
       'popup.clear_tip': '이 탭에서 찾은 항목을 모두 지우기',

@@ -105,8 +105,12 @@ def build_args(ytdlp, url, quality, outdir, cookies, browser):
         ytdlp, "--no-playlist", "--newline", "--no-colors", "--progress",
         "--progress-template", "download:VGPROG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
         "--print", "after_move:VGFILE %(filepath)s",
+        "--print", "after_move:VGRES %(width)s %(height)s",
         "-o", os.path.join(outdir, "%(title).150B [%(id)s].%(ext)s"),
         "--embed-metadata",
+        # Always really download: otherwise yt-dlp skips files that already exist
+        # (no progress, instant "done"), which breaks "download again".
+        "--force-overwrites",
     ]
     if quality == "mp3":
         args += ["-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0"]
@@ -115,12 +119,29 @@ def build_args(ytdlp, url, quality, outdir, cookies, browser):
     elif quality == "best":
         args += ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]
     else:
-        h = int(quality)
-        args += ["-f", f"bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b", "--merge-output-format", "mp4"]
+        # -S res:N prefers the best stream whose *smaller* side is <= N, so a
+        # vertical 1080x1920 short counts as 1080p (a height filter would not).
+        args += ["-f", "bv*+ba/b", "-S", f"res:{int(quality)}", "--merge-output-format", "mp4"]
     if cookies:
         args += ["--cookies-from-browser", browser]
     args += ["--", url]
     return args
+
+
+def with_resolution(path, width, height):
+    """Title [id].mp4 -> Title [id]_1080p.mp4, using the smaller side (1080x1920 -> 1080p)."""
+    if not path or not os.path.isfile(path) or not (width.isdigit() and height.isdigit()):
+        return path
+    tag = f"_{min(int(width), int(height))}p"
+    root, ext = os.path.splitext(path)
+    if root.endswith(tag):
+        return path
+    target = root + tag + ext
+    try:
+        os.replace(path, target)  # same quality downloaded again: replace the old file
+        return target
+    except OSError:
+        return path
 
 
 def run_job(job, url, quality, folder, browser):
@@ -134,6 +155,7 @@ def run_job(job, url, quality, folder, browser):
     for cookies in (False, True):
         last_error = ""
         file = None
+        res = ("", "")
         last_sent = 0.0
         p = subprocess.Popen(
             build_args(found[0], url, quality, outdir, cookies, browser),
@@ -157,6 +179,8 @@ def run_job(job, url, quality, folder, browser):
                           "percent": percent, "speed": speed.strip(), "eta": eta.strip()})
             elif line.startswith("VGFILE "):
                 file = line[7:]
+            elif line.startswith("VGRES "):
+                res = tuple((line[6:].split() + ["", ""])[:2])
             elif line.startswith("[Merger]") or line.startswith("[ExtractAudio]") or line.startswith("[VideoConvertor]"):
                 send({"type": "progress", "job": job, "stage": "processing", "percent": 100})
             elif line.startswith("ERROR:"):
@@ -164,6 +188,8 @@ def run_job(job, url, quality, folder, browser):
         code = p.wait()
         jobs.pop(job, None)
         if code == 0:
+            if quality not in ("mp3", "m4a"):
+                file = with_resolution(file, *res)
             send({"type": "done", "job": job, "file": file, "folder": outdir})
             return
         if code in (-signal.SIGTERM, -signal.SIGINT):

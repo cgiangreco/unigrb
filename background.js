@@ -373,6 +373,17 @@ function extFor(item) {
   return item.kind === 'image' ? 'jpg' : 'mp4';
 }
 
+// "_1080p" from the video's size, using the smaller side (1080x1920 -> 1080p).
+// Not for photos, and not for streams: the stream page adds the quality you pick there.
+function resTag(item) {
+  if (item.kind !== 'video') return '';
+  const w = Number(item.width) || 0;
+  const h = Number(item.height) || 0;
+  const p = w && h ? Math.min(w, h) : h;
+  if (p) return `_${p}p`;
+  return item.quality ? '_' + item.quality.toLowerCase() : ''; // facebook hd/sd without a size
+}
+
 // Returns the path relative to the Downloads folder, without extension.
 function baseNameFor(item) {
   if (item.source === 'instagram' || item.source === 'threads') {
@@ -380,12 +391,9 @@ function baseNameFor(item) {
     const date = item.takenAt ? new Date(item.takenAt * 1000).toISOString().slice(0, 10) : '';
     const idx = item.index ? String(item.index).padStart(2, '0') : '';
     const name = [date, item.code, idx].filter(Boolean).join('_') || lastSeg(item.url);
-    return dir + clean(name);
+    return dir + clean(name) + resTag(item);
   }
-  let name = item.title || item.pageTitle || lastSeg(item.url);
-  if (item.quality) name += ` (${item.quality})`;
-  else if (item.height) name += ` ${item.height}p`;
-  return clean(name);
+  return clean(item.title || item.pageTitle || lastSeg(item.url)) + resTag(item);
 }
 
 async function download(item, opts = {}) {

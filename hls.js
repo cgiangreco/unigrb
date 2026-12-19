@@ -298,12 +298,15 @@ async function remember(downloadId, part) {
   }
 }
 
-async function run(videoUrl, audioUrl) {
+// res: the chosen variant's "WxH" (from the master playlist), for the _720p filename suffix.
+async function run(videoUrl, audioUrl, res) {
   busy = true;
   $('#start').hidden = true;
   $('#variant').disabled = true;
   try {
-    const name = job.filename || 'stream';
+    const [w, h] = String(res || '').split('x').map(Number);
+    const tag = w && h ? `_${Math.min(w, h)}p` : '';
+    const name = (job.filename || 'stream') + tag;
     const v = await grab(videoUrl, audioUrl ? t('h.video') : t('h.stream'), false);
     setStatus(t('h.saving', { size: mb(v.blob.size) }));
     const vid = await save(v.blob, `${name}.${v.ext}`);
@@ -389,7 +392,7 @@ async function main() {
       const pick = group.find((a) => a.def) || group[0];
       if (pick) audioUrl = pick.uri;
     }
-    run(v.uri, audioUrl);
+    run(v.uri, audioUrl, v.res);
   });
 }
 
