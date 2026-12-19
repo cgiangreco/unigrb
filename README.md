@@ -29,6 +29,9 @@ unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It 
 
 ## install (brave / chrome / edge)
 
+> [!IMPORTANT]
+> **YouTube downloads need `yt-dlp`** and the small helper that connects it to unigrb. Everything else works without it. See [youtube / yt-dlp helper](#youtube--yt-dlp-helper-optional) below for the one-time setup.
+
 1. Open `brave://extensions` (or `chrome://extensions`).
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and pick this folder. The `key` in `manifest.json` keeps the extension ID fixed (`ifngahlaebgempilfomgonfedmpenfgb`), which the yt-dlp helper needs.
@@ -37,6 +40,9 @@ unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It 
 After editing the code, click the reload icon on the extension card, then reload the tabs you want to use it on.
 
 ## install (firefox 140+)
+
+> [!IMPORTANT]
+> **YouTube downloads need `yt-dlp`** and the small helper that connects it to unigrb. Everything else works without it. See [youtube / yt-dlp helper](#youtube--yt-dlp-helper-optional) below for the one-time setup.
 
 Firefox only keeps extensions that Mozilla has signed.
 
