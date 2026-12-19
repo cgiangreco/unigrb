@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxeYlDt3mvK0g/h1sQj9fuqm34gtDpclZyTR+K2ifkvG8WgqvaOkmoDuziHNDvO2MGQyGVQq5jCrP/5DwFfLPuDndPc5ibAC2glFlRLFiYgtgN1Uzbne2fV3FC/js2qulOBqD1BsEyvbq+taaY9INtu9+BMYDpe7Clv9avXLokBP8MHgLSKDPQxtdFPtYxkzcoAEaiPW+/xAlQWl/G4MMrH7bxCP9z+TC5wnx743PAte/wtbmhPqTD3LN8izgti4mBR695l1vIzFJuiCRm4UDMjZFmBXn6hMMAmJoQ817CD/NQlDFWS3kqTqsNpJT1HXBCfs/Bz92D9pedzM6LuB4EQIDAQAB",
   "name": "unigrb",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "universal video and picture grabber: instagram, threads, facebook, x, hls streams, and youtube + 1000 sites via yt-dlp.",
   "minimum_chrome_version": "116",
   "permissions": [

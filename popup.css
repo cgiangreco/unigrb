@@ -104,7 +104,7 @@ button.ghost:hover:not(:disabled) { color: var(--fg); }
 .tab .n {
   display: inline-block;
   min-width: 18px;
-  margin-left: 3px;
+  margin-inline-start: 3px;
   padding: 0 5px;
   border-radius: 99px;
   font-size: 11px;
@@ -166,7 +166,7 @@ button.ghost:hover:not(:disabled) { color: var(--fg); }
   font-weight: 650;
   padding: 0 7px;
   border-radius: 99px;
-  margin-right: 5px;
+  margin-inline-end: 5px;
   background: var(--accent-soft);
   color: var(--accent-strong);
   text-transform: lowercase;
@@ -179,7 +179,7 @@ button.ghost:hover:not(:disabled) { color: var(--fg); }
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
-  margin-right: 7px;
+  margin-inline-end: 7px;
   vertical-align: 1px;
 }
 .clickable { cursor: pointer; }
@@ -218,7 +218,7 @@ select.quality {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.prog-fill { position: absolute; inset: 0 auto 0 0; background: var(--grad); opacity: .45; transition: width .3s; }
+.prog-fill { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--grad); opacity: .45; transition: width .3s; }
 .prog-text { position: relative; }
 
 #empty { padding: 22px 22px 14px; color: var(--muted); }
@@ -279,6 +279,6 @@ footer:empty { display: none; }
 .dialog-title { font-weight: 700; font-size: 14.5px; line-height: 1.35; letter-spacing: -.01em; }
 .remember { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; cursor: pointer; user-select: none; }
 .remember input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; cursor: pointer; }
-.dialog-note { color: var(--muted); font-size: 11.5px; margin-left: 23px; }
+.dialog-note { color: var(--muted); font-size: 11.5px; margin-inline-start: 23px; }
 .dialog-buttons { display: flex; gap: 6px; align-items: center; margin-top: 16px; }
 @keyframes fade { from { opacity: 0; } }

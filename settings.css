@@ -13,7 +13,7 @@ body {
 .top .brand img { width: 30px; height: 30px; align-self: center; }
 .top h1 { font-size: 22px; }
 .crumb { color: var(--muted); font-size: 15px; font-weight: 600; }
-.crumb::before { content: "/"; margin-right: 10px; opacity: .5; }
+.crumb::before { content: "/"; margin-inline-end: 10px; opacity: .5; }
 
 .card {
   background: var(--card);

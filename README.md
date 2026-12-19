@@ -19,18 +19,18 @@
 - 🔓 **fully open source.** plain, readable javascript. no minification, no bundler, no build step needed to run it.
 - 🙈 **collects nothing.** no analytics, no servers, no accounts. everything stays in your browser and on your machine ([privacy](#privacy)).
 - 📸 **actually works on instagram.** it reads the data instagram's own app uses and gets the real full-quality mp4 with sound: posts, reels, carousels, stories and highlights. scroll a profile and download everything at once.
-- 🌐 **universal.** threads, facebook, x, direct video files and hls streams out of the box. add the optional `yt-dlp` helper for youtube and 1000+ other sites. one extension instead of five.
+- 🌐 **universal.** threads, facebook, x, direct video files and hls streams out of the box. add the `yt-dlp` helper (linux) for youtube and 1000+ other sites. one extension instead of five.
 - 🪶 **tiny and dependency-free.** a handful of files you can read in an afternoon.
-- 🌍 **speaks your language.** english, deutsch, français, español, italiano, português, nederlands, polski, türkçe, русский, 日本語, 中文, 한국어.
+- 🌍 **speaks your language.** english, deutsch, français, español, italiano, português, nederlands, polski, türkçe, русский, 日本語, 中文, 한국어, العربية.
 
 ## what it does
 
-unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It finds the videos and pictures on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites with the optional local `yt-dlp` helper. It also has a preview tab, puts what's on your screen right now at the top of the list, and names Instagram downloads by account, date and post.
+unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It finds the videos and pictures on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites with the local `yt-dlp` helper (linux for now). It also has a preview tab, puts what's on your screen right now at the top of the list, and names Instagram downloads by account, date and post.
 
 ## install (brave / chrome / edge)
 
 > [!IMPORTANT]
-> **YouTube downloads need `yt-dlp`** and the small helper that connects it to unigrb. Everything else works without it. See [youtube / yt-dlp helper](#youtube--yt-dlp-helper-optional) below for the one-time setup.
+> **YouTube downloads need `yt-dlp`** and the small helper that connects it to unigrb. Everything else works without it. See [youtube / yt-dlp helper](#youtube--yt-dlp-helper) below for the one-time setup.
 
 1. Open `brave://extensions` (or `chrome://extensions`).
 2. Turn on **Developer mode** (top right).
@@ -42,7 +42,7 @@ After editing the code, click the reload icon on the extension card, then reload
 ## install (firefox 140+)
 
 > [!IMPORTANT]
-> **YouTube downloads need `yt-dlp`** and the small helper that connects it to unigrb. Everything else works without it. See [youtube / yt-dlp helper](#youtube--yt-dlp-helper-optional) below for the one-time setup.
+> **YouTube downloads need `yt-dlp`** and the small helper that connects it to unigrb. Everything else works without it. See [youtube / yt-dlp helper](#youtube--yt-dlp-helper) below for the one-time setup.
 
 Firefox only keeps extensions that Mozilla has signed.
 
@@ -76,37 +76,37 @@ The Firefox package declares `data_collection_permissions: none`.
 
 HLS streams open a downloader tab that fetches all segments (6 at a time), decrypts AES-128 if needed, and saves one `.ts` file (or `.mp4` for fMP4 streams). If the stream keeps audio separate, it saves a second audio file and shows the `ffmpeg` command to merge them.
 
-## youtube / yt-dlp helper (optional)
+## youtube / yt-dlp helper
 
-**Do you need it?** Only for YouTube, and for the fallback button on sites where unigrb finds nothing. Everything else (Instagram, Threads, Facebook, X, direct video files, HLS streams, pictures) works without it, right in the browser.
+YouTube doesn't give the browser plain video files, so unigrb hands YouTube videos to [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) on your computer through a small helper. The same helper powers **no results? yt-dlp this page**, a fallback for any other site where unigrb finds nothing. Everything else downloads right in the browser without it.
 
-| | without the helper | with the helper |
-|---|---|---|
-| instagram, threads, facebook, x, video files, streams | ✅ | ✅ |
-| youtube | shows up in the list, but can't download | ✅ |
-| other sites where nothing is found | — | ✅ via **no results? yt-dlp this page** |
+**1. Install yt-dlp, ffmpeg and deno** (yt-dlp needs deno for YouTube):
 
-Why YouTube needs it: YouTube doesn't give the browser plain video files (SABR streaming, signed URLs, tokens), so unigrb hands those videos to `yt-dlp` on your machine through "native messaging". Settings shows whether the helper is installed.
+| distro | command |
+|---|---|
+| Arch, CachyOS, Manjaro | `sudo pacman -S yt-dlp ffmpeg deno` |
+| Fedora | `sudo dnf install yt-dlp ffmpeg-free` |
+| Debian, Ubuntu, Mint | `sudo apt install pipx ffmpeg && pipx install yt-dlp` |
+| openSUSE | `sudo zypper install yt-dlp ffmpeg` |
 
-Setup (once):
+If deno isn't in your distro's packages: `curl -fsSL https://deno.land/install.sh | sh`. Keep yt-dlp up to date, because YouTube breaks old versions (`pipx upgrade yt-dlp` if you installed it with pipx). The Debian/Ubuntu `apt` package of yt-dlp is usually too old, which is why the table uses pipx.
 
-1. Install `yt-dlp`, `ffmpeg` and `deno` (Arch/CachyOS: `sudo pacman -S yt-dlp ffmpeg deno`). Keep `yt-dlp` updated; YouTube breaks old versions.
-2. Run `native/install.sh`. It registers `native/unigrb_host.py` for Brave, Chrome, Chromium, Vivaldi, Edge, Firefox, LibreWolf and Floorp. Run it again if you move this folder or install another browser.
-3. Restart the browser.
+**2. Run `native/install.sh`**, then restart the browser. It registers the helper for Brave, Chrome, Chromium, Vivaldi, Edge, Firefox, LibreWolf and Floorp. Run it again if you move the folder. Settings shows whether the helper is working.
 
-Then:
+**Windows and macOS:** the helper only runs on Linux for now. On other systems everything except YouTube and the yt-dlp button still works.
 
-- **YouTube:** you don't need any extra button. Open a video, short, live stream or a page with an embedded YouTube player, and the video shows up in the list like any other. Pick a quality (best, 4k…360p, mp3, m4a) and press download. Progress shows in the popup. Files go to `Downloads/YouTube/<title> [<id>]_1080p.mp4`.
-- **no results? yt-dlp this page** (popup header) is only a fallback: it sends the current tab's URL to yt-dlp. Use it when the list stays empty, or only shows something unigrb can't download itself (DASH, etc.), on any site yt-dlp supports. Files go to `Downloads/yt-dlp/`.
-- If yt-dlp says a video needs sign-in (age-restricted, private, members-only), the helper retries once with your browser's cookies (`--cookies-from-browser`, using whichever browser you're in).
-- The helper uses the newest `yt-dlp` it finds in `/usr/bin`, `/usr/local/bin` or `~/.local/bin`, and only opens files inside your Downloads folder.
+Good to know:
+
+- YouTube videos show up in the list like any other. Pick a quality and press download. Files go to `Downloads/YouTube/`, sites from the yt-dlp button to `Downloads/yt-dlp/`.
+- For age-restricted, private or members-only videos, the helper retries once with your browser's cookies.
+- The helper uses the newest yt-dlp it finds (`/usr/bin`, `/usr/local/bin`, `~/.local/bin`) and only opens or deletes files inside your Downloads folder.
 
 ## history and settings
 
 - After a download, the button turns into **saved ✓**. Click it to open the file. Next to it: the folder icon shows it in its folder, ↻ downloads it again (for YouTube/yt-dlp items in the quality picked in the dropdown). Filenames end in the resolution, e.g. `_1080p`.
 - When you download something again, unigrb asks whether to **replace** the version you already have (e.g. the 480p file) or **keep both**. Tick "remember my decision" to stop the question; change it later in settings.
 - The ⚙ button in the popup opens **settings**:
-  - **language**: automatic (your browser's language) or any of the 13 languages
+  - **language**: automatic (your browser's language) or any of the 14 languages
   - **when downloading again**: ask every time, replace the old file, or keep both
   - **yt-dlp helper**: whether the helper is installed and which yt-dlp version it uses
   - **download history**: everything you downloaded with unigrb, newest first. Open a file or its folder, remove single entries with ×, or clear the whole history (click twice). Removing entries never deletes your files.
@@ -143,7 +143,7 @@ Then:
 - `popup.*`: the list UI
 - `viewer.*`: the preview tab
 - `common.js`: helpers shared by the pages (icons, labels, open/show downloads)
-- `i18n.js`: all interface text in 13 languages
+- `i18n.js`: all interface text in 14 languages
 - `settings.*`: the settings page (language, helper status, download history)
 - `native/`: the yt-dlp helper and its installer
 - `tools/build.py`: builds the Firefox and Chromium upload zips into `dist/`
@@ -151,7 +151,7 @@ Then:
 
 ## translations
 
-All text lives in `i18n.js`, English first. To add a language, copy the `en` block, translate the values (keep the `{placeholders}`), and add its name to `NAMES`. Missing keys fall back to English.
+All text lives in `i18n.js`, English first. To add a language, copy the `en` block, translate the values (keep the `{placeholders}`), and add its name to `NAMES` (right-to-left languages also go in `RTL`). Missing keys fall back to English.
 
 ## license
 
