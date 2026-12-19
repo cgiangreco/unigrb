@@ -261,7 +261,7 @@ async function grab(url, label, isAudio) {
 function save(blob, filename) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
-    chrome.downloads.download({ url, filename, conflictAction: 'uniquify' }).then((id) => {
+    chrome.downloads.download({ url, filename, conflictAction: job.conflictAction || 'uniquify' }).then((id) => {
       const onChanged = (d) => {
         if (d.id !== id || !d.state) return;
         if (d.state.current === 'complete' || d.state.current === 'interrupted') {
@@ -291,6 +291,7 @@ async function remember(downloadId, part) {
         key: part ? meta.key + '#' + part : meta.key,
         title: part ? `${meta.title} (${t('h.audio')})` : meta.title,
         downloadId, file: d ? d.filename : '', status: 'complete',
+        replaces: part ? undefined : job.replaces,
       },
     });
   } catch (e) {

@@ -45,15 +45,64 @@ function qualitySelect() {
   return select;
 }
 
-async function start(i, select) {
+async function start(i, select, extra = {}) {
   status.set(i.key, { text: '…', cls: 'busy' });
   render();
-  const r = await send({ type: 'download', key: i.key, quality: select ? select.value : undefined })
+  const r = await send({ type: 'download', key: i.key, quality: select ? select.value : undefined, ...extra })
     .catch((e) => ({ error: String(e) }));
   if (r && r.error) status.set(i.key, { text: t('act.failed'), cls: 'fail', title: tErr(r.error) });
   else if (r && r.opened) status.set(i.key, { text: t('act.opened'), cls: 'opened' });
   else status.delete(i.key); // the history entry takes over from here
   render();
+}
+
+// "1080p" from a saved file name like "..._1080p.mp4" or "..._1080p (2).mp4".
+function resOfFile(file) {
+  const m = /_(\d{3,4}p|hd|sd)(?: \(\d+\))?\.\w+$/i.exec(String(file || ''));
+  return m ? m[1].toLowerCase() : '';
+}
+
+// ↻ on a saved item: replace the old file or keep both. Asks unless a default is set.
+async function redownload(i, select, h) {
+  const { redownload: pref = 'ask' } = await chrome.storage.local.get('redownload');
+  const go = (conflict) => start(i, select, { conflict, replaces: conflict === 'replace' ? h.id : undefined });
+  if (pref === 'replace' || pref === 'keep') return go(pref);
+  askConflict(resOfFile(h.file), (choice, remember) => {
+    if (remember) chrome.storage.local.set({ redownload: choice });
+    go(choice);
+  });
+}
+
+function askConflict(res, done) {
+  const close = () => {
+    overlay.remove();
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') close();
+  };
+  const remember = el('input', { type: 'checkbox', id: 'remember' });
+  const pick = (choice) => () => {
+    close();
+    done(choice, remember.checked);
+  };
+  const replaceBtn = el('button', { class: 'primary', textContent: t('d.replace'), onclick: pick('replace') });
+  const overlay = el('div', { class: 'overlay', onclick: (e) => e.target === overlay && close() },
+    el('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true' },
+      el('div', { class: 'dialog-title' }, res ? t('d.title', { res }) : t('d.title_file')),
+      el('label', { class: 'remember' }, remember, el('span', {}, t('d.remember'))),
+      el('div', { class: 'dialog-note' }, t('d.hint')),
+      el('div', { class: 'dialog-buttons' },
+        el('button', { class: 'ghost', textContent: t('act.cancel'), onclick: close }),
+        el('div', { class: 'spacer' }),
+        el('button', { textContent: t('d.keep'), onclick: pick('keep') }),
+        replaceBtn,
+      ),
+    ),
+  );
+  document.addEventListener('keydown', onKey);
+  document.body.append(overlay);
+  replaceBtn.focus();
 }
 
 // "saved ✓" opens the file. Called straight from the click (user gesture).
@@ -94,9 +143,10 @@ function actionsFor(i) {
     return out;
   }
 
-  const again = () => iconButton('refresh',
+  // ask: the old file is still there, so offer replace / keep both.
+  const again = (ask) => iconButton('refresh',
     isYt ? t('act.redownload_q', { q: qualityLabel(select.value) }) : t('act.redownload'),
-    () => start(i, select));
+    () => (ask ? redownload(i, select, h) : start(i, select)));
 
   // Browser download still being written to disk.
   if (h && h.status === 'running' && h.method === 'browser' && (!st || st.cls !== 'busy')) {
@@ -109,7 +159,7 @@ function actionsFor(i) {
     out.push(
       el('button', { class: 'dl done', textContent: t('act.saved'), title: t('act.open'), onclick: () => openSaved(i, h) }),
       iconButton('folder', t('act.show_folder'), () => showHistoryEntry(h)),
-      again(),
+      again(true),
     );
     return out;
   }

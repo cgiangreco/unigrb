@@ -6,7 +6,7 @@
 
 <p align="center">chrome · brave · edge · vivaldi · opera · firefox</p>
 
-## why unigrb?
+## why
 
 **most video downloader extensions don't work on instagram anymore.** instagram doesn't serve normal video files to the page. it streams separate audio and video chunks, so the usual "grab the `<video>` link" trick gets you nothing, or a silent half-video.
 
@@ -98,8 +98,10 @@ Then:
 ## history and settings
 
 - After a download, the button turns into **saved ✓**. Click it to open the file. Next to it: the folder icon shows it in its folder, ↻ downloads it again (for YouTube/yt-dlp items in the quality picked in the dropdown). Filenames end in the resolution, e.g. `_1080p`.
+- When you download something again, unigrb asks whether to **replace** the version you already have (e.g. the 480p file) or **keep both**. Tick "remember my decision" to stop the question; change it later in settings.
 - The ⚙ button in the popup opens **settings**:
   - **language**: automatic (your browser's language) or any of the 13 languages
+  - **when downloading again**: ask every time, replace the old file, or keep both
   - **yt-dlp helper**: whether the helper is installed and which yt-dlp version it uses
   - **download history**: everything you downloaded with unigrb, newest first. Open a file or its folder, remove single entries with ×, or clear the whole history (click twice). Removing entries never deletes your files.
 - History and settings stay in the browser's local extension storage and never leave your machine.

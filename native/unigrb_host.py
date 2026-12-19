@@ -100,16 +100,16 @@ def download_dir():
     return os.path.join(HOME, "Downloads")
 
 
-def build_args(ytdlp, url, quality, outdir, cookies, browser):
+def build_args(ytdlp, url, quality, outdir, cookies, browser, token):
     args = [
         ytdlp, "--no-playlist", "--newline", "--no-colors", "--progress",
         "--progress-template", "download:VGPROG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
         "--print", "after_move:VGFILE %(filepath)s",
         "--print", "after_move:VGRES %(width)s %(height)s",
-        "-o", os.path.join(outdir, "%(title).150B [%(id)s].%(ext)s"),
+        # Each job downloads under its own temporary name, so yt-dlp never skips a
+        # file that already exists; final_name() renames it afterwards.
+        "-o", os.path.join(outdir, f"%(title).150B [%(id)s].unigrb-{token}.%(ext)s"),
         "--embed-metadata",
-        # Always really download: otherwise yt-dlp skips files that already exist
-        # (no progress, instant "done"), which breaks "download again".
         "--force-overwrites",
     ]
     if quality == "mp3":
@@ -128,28 +128,36 @@ def build_args(ytdlp, url, quality, outdir, cookies, browser):
     return args
 
 
-def with_resolution(path, width, height):
-    """Title [id].mp4 -> Title [id]_1080p.mp4, using the smaller side (1080x1920 -> 1080p)."""
-    if not path or not os.path.isfile(path) or not (width.isdigit() and height.isdigit()):
+def final_name(path, token, width, height, conflict):
+    """Title [id].unigrb-<job>.mp4 -> Title [id]_1080p.mp4 (smaller side: 1080x1920 -> 1080p).
+
+    If that name is taken: conflict "replace" overwrites it, "keep" picks "... (2).mp4".
+    """
+    if not path or not os.path.isfile(path):
         return path
-    tag = f"_{min(int(width), int(height))}p"
     root, ext = os.path.splitext(path)
-    if root.endswith(tag):
-        return path
-    target = root + tag + ext
+    root = root.replace(f".unigrb-{token}", "")
+    if width.isdigit() and height.isdigit():
+        root += f"_{min(int(width), int(height))}p"
+    target = root + ext
+    n = 2
+    while conflict != "replace" and os.path.exists(target):
+        target = f"{root} ({n}){ext}"
+        n += 1
     try:
-        os.replace(path, target)  # same quality downloaded again: replace the old file
+        os.replace(path, target)
         return target
     except OSError:
         return path
 
 
-def run_job(job, url, quality, folder, browser):
+def run_job(job, url, quality, folder, browser, conflict):
     found = find_ytdlp()
     if not found:
         send({"type": "error", "job": job, "error": "yt-dlp was not found. install it (e.g. sudo pacman -S yt-dlp)."})
         return
     outdir = os.path.join(download_dir(), folder)
+    token = re.sub(r"[^A-Za-z0-9]", "", job)[:24] or "job"
     os.makedirs(outdir, exist_ok=True)
 
     for cookies in (False, True):
@@ -158,7 +166,7 @@ def run_job(job, url, quality, folder, browser):
         res = ("", "")
         last_sent = 0.0
         p = subprocess.Popen(
-            build_args(found[0], url, quality, outdir, cookies, browser),
+            build_args(found[0], url, quality, outdir, cookies, browser, token),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
             env=ENV, start_new_session=True,
         )
@@ -188,8 +196,9 @@ def run_job(job, url, quality, folder, browser):
         code = p.wait()
         jobs.pop(job, None)
         if code == 0:
-            if quality not in ("mp3", "m4a"):
-                file = with_resolution(file, *res)
+            if quality in ("mp3", "m4a"):
+                res = ("", "")
+            file = final_name(file, token, *res, conflict)
             send({"type": "done", "job": job, "file": file, "folder": outdir})
             return
         if code in (-signal.SIGTERM, -signal.SIGINT):
@@ -225,6 +234,20 @@ def open_or_reveal(path, reveal):
     return {"ok": True}
 
 
+def delete_file(path):
+    """Delete an old download (when a new one replaces it). Only plain files in Downloads."""
+    target = inside_downloads(path)
+    if not target:
+        return {"ok": False, "detail": "outside the downloads folder"}
+    if not os.path.isfile(target):
+        return {"ok": False, "missing": True}
+    try:
+        os.remove(target)
+        return {"ok": True}
+    except OSError as e:
+        return {"ok": False, "detail": str(e)}
+
+
 def main():
     while True:
         try:
@@ -248,7 +271,8 @@ def main():
                 send({"type": "error", "job": job, "error": "invalid request"})
                 continue
             browser = msg.get("browser") if msg.get("browser") in BROWSERS else "brave"
-            t = threading.Thread(target=run_job, args=(job, url, quality, folder, browser), daemon=False)
+            conflict = "replace" if msg.get("conflict") == "replace" else "keep"
+            t = threading.Thread(target=run_job, args=(job, url, quality, folder, browser, conflict), daemon=False)
             t.start()
             threads.append(t)
         elif cmd == "cancel":
@@ -261,6 +285,8 @@ def main():
         elif cmd in ("open", "reveal"):
             reply = open_or_reveal(str(msg.get("path", "")), cmd == "reveal")
             send({"type": "reply", "req": msg.get("req"), **reply})
+        elif cmd == "delete":
+            send({"type": "reply", "req": msg.get("req"), **delete_file(str(msg.get("path", "")))})
     # Browser closed the connection: let running downloads finish, then exit.
     for t in threads:
         t.join()

@@ -397,24 +397,28 @@ function baseNameFor(item) {
 }
 
 async function download(item, opts = {}) {
-  if (item.kind === 'ytdlp') return startYtdlp(item, opts.quality, opts.tabId);
+  if (item.kind === 'ytdlp') return startYtdlp(item, opts.quality, opts.tabId, opts);
+  // opts.conflict: 'replace' (overwrite / delete the old file) or 'keep' (keep both)
+  // opts.replaces: history id of the earlier download this one replaces
+  const conflictAction = opts.conflict === 'replace' ? 'overwrite' : 'uniquify';
+  const replaces = opts.conflict === 'replace' && opts.replaces ? opts.replaces : undefined;
   if (item.kind === 'dash') throw new Error('err.dash');
   if (item.drm) throw new Error('err.drm');
   if (item.kind === 'hls') {
     // The stream page records the finished file in the history itself.
-    const job = { url: item.url, filename: baseNameFor(item), referer: item.pageUrl || '', meta: histMeta(item) };
+    const job = { url: item.url, filename: baseNameFor(item), referer: item.pageUrl || '', meta: histMeta(item), conflictAction, replaces };
     await chrome.tabs.create({ url: chrome.runtime.getURL('hls.html') + '#' + encodeURIComponent(JSON.stringify(job)) });
     return { opened: true };
   }
   const filename = baseNameFor(item) + '.' + extFor(item);
   let id;
   try {
-    id = await chrome.downloads.download({ url: item.url, filename, conflictAction: 'uniquify' });
+    id = await chrome.downloads.download({ url: item.url, filename, conflictAction });
   } catch (e) {
     if (!/filename/i.test(String(e && e.message))) throw e;
-    id = await chrome.downloads.download({ url: item.url, conflictAction: 'uniquify' });
+    id = await chrome.downloads.download({ url: item.url, conflictAction });
   }
-  await histAdd({ ...histMeta(item), method: 'browser', downloadId: id, file: filename, status: 'running' });
+  await histAdd({ ...histMeta(item), method: 'browser', downloadId: id, file: filename, status: 'running', replaces });
   return { id };
 }
 
@@ -457,6 +461,31 @@ async function histGet(id) {
   return history.find((e) => e.id === id);
 }
 
+// A finished download that replaces an earlier one: drop the old history entry and,
+// if the old file has a different name (e.g. 480p -> 1080p), delete the old file.
+async function finishReplace(match) {
+  await histQueue;
+  const { history = [] } = await chrome.storage.local.get('history');
+  const e = history.find(match);
+  if (!e || !e.replaces || e.status !== 'complete') return;
+  const old = history.find((x) => x.id === e.replaces);
+  await histMutate((h) => h.filter((x) => x.id !== e.replaces).map((x) => {
+    if (x.id !== e.id) return x;
+    const { replaces, ...rest } = x;
+    return rest;
+  }));
+  if (!old || !old.file || old.file === e.file || old.status !== 'complete') return;
+  if (old.method === 'browser' && old.downloadId != null) {
+    try {
+      await chrome.downloads.removeFile(old.downloadId);
+      return;
+    } catch {
+      /* not in the browser's download list anymore: try the helper */
+    }
+  }
+  await helperRequest({ cmd: 'delete', path: old.file }).catch(() => {});
+}
+
 // Track browser downloads to completion (or failure) and remember the real path.
 chrome.downloads.onChanged.addListener((d) => {
   const patch = {};
@@ -466,7 +495,11 @@ chrome.downloads.onChanged.addListener((d) => {
     patch.status = 'error';
     patch.error = (d.error && d.error.current) || 'interrupted';
   }
-  if (Object.keys(patch).length) histUpdate((e) => e.downloadId === d.id, patch);
+  if (Object.keys(patch).length) {
+    histUpdate((e) => e.downloadId === d.id, patch).then(() => {
+      if (patch.status === 'complete') finishReplace((e) => e.downloadId === d.id);
+    });
+  }
 });
 
 // ---------- yt-dlp helper (native messaging) ----------
@@ -586,7 +619,8 @@ function onNative(m) {
     j.percent = 100;
     j.file = m.file || '';
     j.folder = m.folder || '';
-    histUpdate((e) => e.jobId === j.id, { status: 'complete', file: j.file, folder: j.folder });
+    histUpdate((e) => e.jobId === j.id, { status: 'complete', file: j.file, folder: j.folder })
+      .then(() => finishReplace((e) => e.jobId === j.id));
   } else if (m.type === 'cancelled') {
     j.status = 'cancelled';
     histUpdate((e) => e.jobId === j.id, { status: 'cancelled' });
@@ -610,7 +644,9 @@ function pingHelper() {
   });
 }
 
-async function startYtdlp(item, quality, tabId) {
+async function startYtdlp(item, quality, tabId, opts = {}) {
+  const conflict = opts.conflict === 'replace' ? 'replace' : 'keep';
+  const replaces = conflict === 'replace' && opts.replaces ? opts.replaces : undefined;
   await loadJobs();
   if (!QUALITIES.includes(quality)) {
     quality = (await chrome.storage.local.get('ytQuality')).ytQuality || 'best';
@@ -621,10 +657,10 @@ async function startYtdlp(item, quality, tabId) {
     quality, status: 'running', stage: 'starting', percent: 0, startedAt: Date.now(),
   };
   saveJobs();
-  await histAdd({ ...histMeta(item), method: 'ytdlp', jobId: id, quality, status: 'running' });
+  await histAdd({ ...histMeta(item), method: 'ytdlp', jobId: id, quality, status: 'running', replaces });
   const folder = item.source === 'youtube' ? 'YouTube' : 'yt-dlp';
   try {
-    nativePort().postMessage({ cmd: 'download', job: id, url: item.url, quality, folder, browser: BROWSER });
+    nativePort().postMessage({ cmd: 'download', job: id, url: item.url, quality, folder, browser: BROWSER, conflict });
   } catch (e) {
     jobs[id].status = 'error';
     jobs[id].error = helperMissing(String(e && e.message));
@@ -733,7 +769,9 @@ async function handle(msg, sender) {
       // From the stream page after it saved a file.
       const e = msg.entry || {};
       if (typeof e.url !== 'string') throw new Error('err.unknown_download');
-      return histAdd({ ...e, method: 'browser' });
+      const added = await histAdd({ ...e, method: 'browser' });
+      if (added.replaces) await finishReplace((x) => x.id === added.id);
+      return added;
     }
     case 'histRemove':
       await histMutate((h) => h.filter((e) => e.id !== msg.id));
@@ -747,7 +785,7 @@ async function handle(msg, sender) {
     case 'download': {
       const item = s && s.items[msg.key];
       if (!item) throw new Error('err.not_found');
-      return download(item, { quality: msg.quality, tabId: msg.tabId });
+      return download(item, { quality: msg.quality, tabId: msg.tabId, conflict: msg.conflict, replaces: msg.replaces });
     }
     case 'downloadMany': {
       let started = 0;

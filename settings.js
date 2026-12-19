@@ -135,8 +135,13 @@ async function main() {
     load();
   });
 
+  const { redownload = 'ask' } = await chrome.storage.local.get('redownload');
+  $('#redownload').value = redownload;
+  $('#redownload').addEventListener('change', () => chrome.storage.local.set({ redownload: $('#redownload').value }));
+
   chrome.storage.local.onChanged.addListener((changes) => {
     if (changes.history) load();
+    if (changes.redownload) $('#redownload').value = changes.redownload.newValue || 'ask';
   });
   setupClear();
   checkHelper();
