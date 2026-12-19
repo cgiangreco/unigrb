@@ -19,13 +19,13 @@
 - 🔓 **fully open source.** plain, readable javascript. no minification, no bundler, no build step needed to run it.
 - 🙈 **collects nothing.** no analytics, no servers, no accounts. everything stays in your browser and on your machine ([privacy](#privacy)).
 - 📸 **actually works on instagram.** it reads the data instagram's own app uses and gets the real full-quality mp4 with sound: posts, reels, carousels, stories and highlights. scroll a profile and download everything at once.
-- 🌐 **universal.** threads, facebook, x, direct video files, hls streams, and youtube plus 1000+ other sites through `yt-dlp`. one extension instead of five.
+- 🌐 **universal.** threads, facebook, x, direct video files and hls streams out of the box. add the optional `yt-dlp` helper for youtube and 1000+ other sites. one extension instead of five.
 - 🪶 **tiny and dependency-free.** a handful of files you can read in an afternoon.
 - 🌍 **speaks your language.** english, deutsch, français, español, italiano, português, nederlands, polski, türkçe, русский, 日本語, 中文, 한국어.
 
 ## what it does
 
-unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It finds the videos and pictures on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites through a small local `yt-dlp` helper. It also has a preview tab, puts what's on your screen right now at the top of the list, and names Instagram downloads by account, date and post.
+unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It finds the videos and pictures on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites with the optional local `yt-dlp` helper. It also has a preview tab, puts what's on your screen right now at the top of the list, and names Instagram downloads by account, date and post.
 
 ## install (brave / chrome / edge)
 
@@ -70,9 +70,17 @@ The Firefox package declares `data_collection_permissions: none`.
 
 HLS streams open a downloader tab that fetches all segments (6 at a time), decrypts AES-128 if needed, and saves one `.ts` file (or `.mp4` for fMP4 streams). If the stream keeps audio separate, it saves a second audio file and shows the `ffmpeg` command to merge them.
 
-## youtube / yt-dlp helper
+## youtube / yt-dlp helper (optional)
 
-YouTube doesn't give the browser plain video files (SABR streaming, signed URLs, tokens), so the extension hands those videos to `yt-dlp` on your machine through Chrome "native messaging".
+**Do you need it?** Only for YouTube, and for the fallback button on sites where unigrb finds nothing. Everything else (Instagram, Threads, Facebook, X, direct video files, HLS streams, pictures) works without it, right in the browser.
+
+| | without the helper | with the helper |
+|---|---|---|
+| instagram, threads, facebook, x, video files, streams | ✅ | ✅ |
+| youtube | shows up in the list, but can't download | ✅ |
+| other sites where nothing is found | — | ✅ via **no results? yt-dlp this page** |
+
+Why YouTube needs it: YouTube doesn't give the browser plain video files (SABR streaming, signed URLs, tokens), so unigrb hands those videos to `yt-dlp` on your machine through "native messaging". Settings shows whether the helper is installed.
 
 Setup (once):
 
@@ -82,14 +90,14 @@ Setup (once):
 
 Then:
 
-- On a YouTube video, short, live stream or embedded YouTube player, the video shows up in the list. Pick a quality (Best, 4K…360p, MP3, M4A) and press Download. Progress shows in the popup, and 📂 opens the folder. Files go to `Downloads/YouTube/<title> [<id>].mp4`.
-- **yt-dlp this page** (popup header) sends the current tab's URL to yt-dlp. Use it for any site yt-dlp supports, including ones where the extension's own detection doesn't work (DASH streams, etc.). Files go to `Downloads/yt-dlp/`.
+- **YouTube:** you don't need any extra button. Open a video, short, live stream or a page with an embedded YouTube player, and the video shows up in the list like any other. Pick a quality (best, 4k…360p, mp3, m4a) and press download. Progress shows in the popup. Files go to `Downloads/YouTube/<title> [<id>]_1080p.mp4`.
+- **no results? yt-dlp this page** (popup header) is only a fallback: it sends the current tab's URL to yt-dlp. Use it when the list stays empty, or only shows something unigrb can't download itself (DASH, etc.), on any site yt-dlp supports. Files go to `Downloads/yt-dlp/`.
 - If yt-dlp says a video needs sign-in (age-restricted, private, members-only), the helper retries once with your browser's cookies (`--cookies-from-browser`, using whichever browser you're in).
-- The helper uses the newest `yt-dlp` it finds in `/usr/bin`, `/usr/local/bin` or `~/.local/bin`.
+- The helper uses the newest `yt-dlp` it finds in `/usr/bin`, `/usr/local/bin` or `~/.local/bin`, and only opens files inside your Downloads folder.
 
 ## history and settings
 
-- After a download, the button turns into **saved ✓**. Click it to open the file. Next to it: 📁 shows it in its folder, ↻ downloads it again (for yt-dlp items in the quality picked in the dropdown).
+- After a download, the button turns into **saved ✓**. Click it to open the file. Next to it: the folder icon shows it in its folder, ↻ downloads it again (for YouTube/yt-dlp items in the quality picked in the dropdown). Filenames end in the resolution, e.g. `_1080p`.
 - The ⚙ button in the popup opens **settings**:
   - **language**: automatic (your browser's language) or any of the 13 languages
   - **yt-dlp helper**: whether the helper is installed and which yt-dlp version it uses
