@@ -122,7 +122,9 @@ function renderInfo(cur) {
   const blocked = blockedReason(cur);
   dl.disabled = !!blocked;
   dl.className = 'primary';
-  dl.textContent = blocked || (cur.kind === 'hls' ? t('act.download_stream') : t('act.download'));
+  dl.textContent = blocked || (cur.kind === 'hls' ? t('act.download_stream')
+    : cur.kind === 'ytdlp' && !helperOk ? t('act.copy_cmd') : t('act.download'));
+  dl.title = cur.kind === 'ytdlp' && !helperOk ? t('tip.copy_cmd') : t('v.download_tip');
 }
 
 function renderStrip() {
@@ -166,10 +168,20 @@ function go(n) {
   show();
 }
 
+let helperOk = true;
+
 async function download() {
   const cur = group[idx];
   if (!cur || $('#download').disabled) return;
   const b = $('#download');
+  if (cur.kind === 'ytdlp' && !helperOk) {
+    // No helper: copy the yt-dlp command instead.
+    const { ytQuality } = await chrome.storage.local.get('ytQuality');
+    await navigator.clipboard.writeText(ytdlpCommand(cur.url, ytQuality));
+    b.textContent = t('act.copied');
+    b.title = t('popup.cmd_copied');
+    return;
+  }
   b.disabled = true;
   b.textContent = '…';
   const r = await chrome.runtime.sendMessage({ type: 'download', tabId, key: cur.key }).catch((e) => ({ error: String(e) }));
@@ -187,6 +199,7 @@ async function download() {
 
 async function main() {
   await I18N.init();
+  helperOk = (await chrome.runtime.sendMessage({ type: 'helperStatus' }).catch(() => ({ ok: true }))).ok !== false;
   readHash();
   $('#prev').addEventListener('click', () => go(idx - 1));
   $('#next').addEventListener('click', () => go(idx + 1));

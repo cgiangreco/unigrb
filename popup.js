@@ -7,6 +7,7 @@ let filter = 'video';
 const status = new Map();
 const QUALITIES = ['best', '2160', '1440', '1080', '720', '480', '360', 'mp3', 'm4a'];
 let ytQuality = 'best';
+let helperOk = true; // false: yt-dlp items get "copy command" instead of downloading here
 // While a quality dropdown is open, list refreshes wait (rebuilding would close it).
 let selectOpen = false;
 let renderPending = false;
@@ -137,6 +138,13 @@ function actionsFor(i) {
   const select = isYt ? qualitySelect() : null;
   if (select) out.push(select);
 
+  // No helper: copy a yt-dlp command instead (works on any system with yt-dlp).
+  if (isYt && !helperOk) {
+    const b = el('button', { class: 'dl', textContent: t('act.copy_cmd'), title: t('tip.copy_cmd'), onclick: () => copyCommand(i.url, select.value, b) });
+    out.push(b);
+    return out;
+  }
+
   const blocked = blockedReason(i);
   if (blocked) {
     out.push(el('button', { class: 'dl', textContent: blocked, disabled: true, title: blocked === 'drm' ? t('tip.drm') : t('tip.dash') }));
@@ -240,6 +248,16 @@ function render() {
   );
 }
 
+function copyCommand(url, quality, button) {
+  navigator.clipboard.writeText(ytdlpCommand(url, quality)).then(() => {
+    setStatus(t('popup.cmd_copied'));
+    if (!button) return;
+    const label = button.textContent;
+    button.textContent = t('act.copied');
+    setTimeout(() => (button.textContent = label), 1500);
+  });
+}
+
 function copyButton(i) {
   const b = iconButton('copy', t('act.copy_url'), async () => {
     await navigator.clipboard.writeText(i.url);
@@ -323,6 +341,7 @@ async function main() {
     if (changes.history) load();
   });
   ytQuality = (await chrome.storage.local.get('ytQuality')).ytQuality || 'best';
+  helperOk = (await send({ type: 'helperStatus' }).catch(() => ({ ok: true }))).ok !== false;
 
   // Firefox lets users switch off "access all websites"; without it nothing is found.
   const ALL = { origins: ['<all_urls>'] };
@@ -340,6 +359,11 @@ async function main() {
   }
 
   $('#page').addEventListener('click', async () => {
+    if (!helperOk) {
+      if (tab && /^https?:/.test(tab.url || '')) copyCommand(tab.url, ytQuality);
+      else setStatus(tErr('err.no_page'));
+      return;
+    }
     $('#page').disabled = true;
     setStatus(t('popup.sending'));
     const r = await send({ type: 'ytdlpPage', quality: ytQuality }).catch((e) => ({ error: String(e) }));

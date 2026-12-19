@@ -139,6 +139,23 @@ function iconButton(name, title, onclick, cls = '') {
 // Open a finished download. Must run straight from a click (browsers require a
 // user gesture for downloads.open), so nothing is awaited before the call.
 // Returns a promise that resolves to true, or false when the file is gone.
+// Without the helper: a yt-dlp command to paste into a terminal. Same quality choices and
+// file naming as the helper. Double quotes work in bash, zsh, fish, PowerShell and cmd.
+function ytdlpCommand(url, quality) {
+  const q = String(quality || 'best');
+  const args = ['yt-dlp'];
+  if (q === 'mp3') args.push('-f', '"ba/b"', '-x', '--audio-format', 'mp3', '--audio-quality', '0');
+  else if (q === 'm4a') args.push('-f', '"ba[ext=m4a]/ba/b"', '-x', '--audio-format', 'm4a');
+  else {
+    args.push('-f', '"bv*+ba/b"');
+    if (/^\d+$/.test(q)) args.push('-S', 'res:' + q);
+    args.push('--merge-output-format', 'mp4');
+  }
+  const name = q === 'mp3' || q === 'm4a' ? '%(title).150B [%(id)s].%(ext)s' : '%(title).150B [%(id)s]_%(height)sp.%(ext)s';
+  args.push('--embed-metadata', '-o', `"${name}"`, `"${String(url).replace(/"/g, '%22')}"`);
+  return args.join(' ');
+}
+
 function openHistoryEntry(h) {
   if (h.downloadId != null && chrome.downloads && chrome.downloads.open) {
     let p;

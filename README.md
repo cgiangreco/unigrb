@@ -19,18 +19,18 @@
 - 🔓 **fully open source.** plain, readable javascript. no minification, no bundler, no build step needed to run it.
 - 🙈 **collects nothing.** no analytics, no servers, no accounts. everything stays in your browser and on your machine ([privacy](#privacy)).
 - 📸 **actually works on instagram.** it reads the data instagram's own app uses and gets the real full-quality mp4 with sound: posts, reels, carousels, stories and highlights. scroll a profile and download everything at once.
-- 🌐 **universal.** threads, facebook, x, direct video files and hls streams out of the box. add the `yt-dlp` helper (linux) for youtube and 1000+ other sites. one extension instead of five.
+- 🌐 **universal.** threads, facebook, x, direct video files and hls streams out of the box. with `yt-dlp` installed also youtube and 1000+ other sites. one extension instead of five.
 - 🪶 **tiny and dependency-free.** a handful of files you can read in an afternoon.
 - 🌍 **speaks your language.** english, deutsch, français, español, italiano, português, nederlands, polski, türkçe, русский, 日本語, 中文, 한국어, العربية.
 
 ## what it does
 
-unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It finds the videos and pictures on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites with the local `yt-dlp` helper (linux for now). It also has a preview tab, puts what's on your screen right now at the top of the list, and names Instagram downloads by account, date and post.
+unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It finds the videos and pictures on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites with `yt-dlp` installed on your computer. It also has a preview tab, puts what's on your screen right now at the top of the list, and names Instagram downloads by account, date and post.
 
 ## install (brave / chrome / edge)
 
 > [!IMPORTANT]
-> **YouTube downloads need `yt-dlp`** and the small helper that connects it to unigrb. Everything else works without it. See [youtube / yt-dlp helper](#youtube--yt-dlp-helper) for the one-time setup.
+> **YouTube downloads need `yt-dlp`** installed on your computer. Everything else works without it. See [youtube / yt-dlp](#youtube--yt-dlp).
 
 1. Open `brave://extensions` (or `chrome://extensions`).
 2. Turn on **Developer mode** (top right).
@@ -42,7 +42,7 @@ After editing the code, click the reload icon on the extension card, then reload
 ## install (firefox 140+)
 
 > [!IMPORTANT]
-> **YouTube downloads need `yt-dlp`** and the small helper that connects it to unigrb. Everything else works without it. See [youtube / yt-dlp helper](#youtube--yt-dlp-helper) for the one-time setup.
+> **YouTube downloads need `yt-dlp`** installed on your computer. Everything else works without it. See [youtube / yt-dlp](#youtube--yt-dlp).
 
 Firefox only keeps extensions that Mozilla has signed.
 
@@ -55,30 +55,33 @@ For quick testing without signing: `about:debugging` → This Firefox → **Load
 
 New version: bump `version` in `manifest.json`, rebuild, and upload it to the same add-on on AMO.
 
-## youtube / yt-dlp helper
+## youtube / yt-dlp
 
-YouTube doesn't give the browser plain video files, so unigrb hands YouTube videos to [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) on your computer through a small helper. The same helper powers **no results? yt-dlp this page**, a fallback for any other site where unigrb finds nothing. Everything else downloads right in the browser without it.
+YouTube doesn't give the browser plain video files, so unigrb uses [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) for YouTube. The same goes for **no results? yt-dlp this page**, a fallback for any other site where unigrb finds nothing. Everything else downloads right in the browser.
 
-**1. Install yt-dlp, ffmpeg and deno** (yt-dlp needs deno for YouTube):
+**Install yt-dlp, ffmpeg and deno** (yt-dlp needs deno for YouTube):
 
-| distro | command |
+| system | command |
 |---|---|
 | Arch, CachyOS, Manjaro | `sudo pacman -S yt-dlp ffmpeg deno` |
 | Fedora | `sudo dnf install yt-dlp ffmpeg-free` |
 | Debian, Ubuntu, Mint | `sudo apt install pipx ffmpeg && pipx install yt-dlp` |
 | openSUSE | `sudo zypper install yt-dlp ffmpeg` |
+| Windows (PowerShell) | `winget install yt-dlp.yt-dlp; winget install Gyan.FFmpeg; winget install DenoLand.Deno` |
+| macOS | `brew install yt-dlp ffmpeg deno` |
 
-If deno isn't in your distro's packages: `curl -fsSL https://deno.land/install.sh | sh`. Keep yt-dlp up to date, because YouTube breaks old versions (`pipx upgrade yt-dlp` if you installed it with pipx). The Debian/Ubuntu `apt` package of yt-dlp is usually too old, which is why the table uses pipx.
+If deno isn't in your distro's packages: `curl -fsSL https://deno.land/install.sh | sh`. Keep yt-dlp up to date, because YouTube breaks old versions. (The Debian/Ubuntu `apt` package is usually too old, hence pipx.)
 
-**2. Run `native/install.sh`**, then restart the browser. It registers the helper for Brave, Chrome, Chromium, Vivaldi, Edge, Firefox, LibreWolf and Floorp. Run it again if you move the folder. Settings shows whether the helper is working.
+That's all you need: on YouTube the button says **copy command**. Paste it into a terminal and the video downloads in the quality you picked, into the terminal's current folder.
 
-**Windows and macOS:** the helper only runs on Linux for now. On other systems everything except YouTube and the yt-dlp button still works.
+### optional: the helper (linux)
 
-Good to know:
+For tech-savvy users who want YouTube to download right in the popup: with the helper you get a progress bar, **saved ✓** to open the file, the download history and replace/keep both, just like other sites. Files go to `Downloads/YouTube/` (or `Downloads/yt-dlp/`).
 
-- YouTube videos show up in the list like any other. Pick a quality and press download. Files go to `Downloads/YouTube/`, sites from the yt-dlp button to `Downloads/yt-dlp/`.
-- For age-restricted, private or members-only videos, the helper retries once with your browser's cookies.
-- The helper uses the newest yt-dlp it finds (`/usr/bin`, `/usr/local/bin`, `~/.local/bin`) and only opens or deletes files inside your Downloads folder.
+Run `native/install.sh` once, then restart the browser. It registers a small Python script (`native/unigrb_host.py`) that connects the extension to yt-dlp, for Brave, Chrome, Chromium, Vivaldi, Edge, Firefox, LibreWolf and Floorp. Run it again if you move the folder. Settings shows whether it's connected. The helper only runs on Linux for now.
+
+- For age-restricted, private or members-only videos, it retries once with your browser's cookies.
+- It uses the newest yt-dlp it finds (`/usr/bin`, `/usr/local/bin`, `~/.local/bin`) and only opens or deletes files inside your Downloads folder.
 
 ## privacy
 

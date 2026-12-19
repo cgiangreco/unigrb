@@ -632,6 +632,16 @@ function onNative(m) {
   saveJobs();
 }
 
+// Is the helper installed? Cached briefly; the popup asks every time it opens.
+let helperCache = null;
+async function helperAvailable() {
+  if (helperCache && Date.now() - helperCache.at < 30000) return helperCache.ok;
+  const r = await pingHelper();
+  const ok = !(r && r.error === 'err.helper_missing');
+  helperCache = { ok, at: Date.now() };
+  return ok;
+}
+
 function pingHelper() {
   return new Promise((resolve) => {
     try {
@@ -741,6 +751,8 @@ async function handle(msg, sender) {
     }
     case 'ping':
       return pingHelper();
+    case 'helperStatus':
+      return { ok: await helperAvailable() };
     case 'ytdlpPage': {
       // Fallback for any site yt-dlp knows: download the tab's page URL.
       const t = await chrome.tabs.get(msg.tabId);
