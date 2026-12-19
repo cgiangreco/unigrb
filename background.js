@@ -1,0 +1,667 @@
+// Service worker: keeps the per-tab list of found media, sniffs media responses
+// on the network, and starts downloads.
+
+const EXT_ORIGIN = chrome.runtime.getURL('');
+const KINDS = new Set(['video', 'image', 'hls', 'dash', 'ytdlp']);
+const VIDEO_EXTS = new Set(['mp4', 'm4v', 'webm', 'mov', 'mkv', 'flv', 'avi', 'ogv']);
+const MEDIA_EXT = /\.(mp4|m4v|webm|mov|mkv|m3u8|mpd)(?:[?#]|$)/i;
+// Instagram/Facebook CDNs only serve split DASH tracks to the player; the page
+// data (extractor.js) gives the full files, so don't list the sniffed pieces.
+const SKIP_SNIFF_HOSTS = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;
+const CDN_KEY_BY_PATH = /(^|\.)(cdninstagram\.com|fbcdn\.net|twimg\.com)$/i;
+const MAX_ITEMS_PER_TAB = 3000;
+
+const STR_FIELDS = ['source', 'title', 'user', 'code', 'id', 'caption', 'thumb', 'quality', 'mime'];
+const NUM_FIELDS = ['takenAt', 'index', 'count', 'width', 'height', 'duration', 'size', 'variants'];
+const BOOL_FIELDS = ['drm'];
+
+// ---------- state (mirrored to storage.session so it survives worker restarts) ----------
+
+// tabId -> {
+//   items:   { [key]: item },
+//   hidden:  { [key]: true },        playlists that belong to a master playlist
+//   visible: { [frameId]: tokens },  what each frame has on screen, in screen order
+//   seq:     number,                 detection counter
+// }
+const state = new Map();
+let ready = null;
+
+function init() {
+  ready ??= chrome.storage.session.get(null).then((all) => {
+    for (const [k, v] of Object.entries(all)) {
+      if (k.startsWith('tab:') && !state.has(Number(k.slice(4)))) state.set(Number(k.slice(4)), v);
+    }
+  }).catch(() => {});
+  return ready;
+}
+
+function tabState(tabId) {
+  let s = state.get(tabId);
+  if (!s) {
+    s = { items: {}, hidden: {} };
+    state.set(tabId, s);
+  }
+  return s;
+}
+
+const dirty = new Set();
+let saveTimer = 0;
+
+function save(tabId) {
+  dirty.add(tabId);
+  if (!saveTimer) saveTimer = setTimeout(flushSave, 400);
+}
+
+async function flushSave() {
+  saveTimer = 0;
+  const set = {};
+  const remove = [];
+  for (const id of dirty) {
+    const s = state.get(id);
+    if (s) set['tab:' + id] = s;
+    else remove.push('tab:' + id);
+  }
+  dirty.clear();
+  try {
+    if (Object.keys(set).length) await chrome.storage.session.set(set);
+    if (remove.length) await chrome.storage.session.remove(remove);
+  } catch (e) {
+    console.warn('unigrb: could not save state', e);
+  }
+}
+
+function clearTab(tabId) {
+  if (!state.has(tabId)) return;
+  state.delete(tabId);
+  save(tabId);
+  updateBadge(tabId);
+}
+
+function updateBadge(tabId) {
+  const s = state.get(tabId);
+  const n = s ? Object.values(s.items).filter((i) => i.kind !== 'image').length : 0;
+  chrome.action.setBadgeText({ tabId, text: n ? (n > 999 ? '999+' : String(n)) : '' }).catch(() => {});
+}
+
+chrome.action.setBadgeBackgroundColor({ color: '#7c3aed' }).catch(() => {});
+
+// Must match keyOf() in extractor.js.
+function keyOf(url) {
+  try {
+    const x = new URL(url);
+    if (MEDIA_EXT.test(x.pathname) || CDN_KEY_BY_PATH.test(x.hostname)) return x.origin + x.pathname;
+    return x.href;
+  } catch {
+    return url;
+  }
+}
+
+function normalize(raw) {
+  if (!raw || typeof raw.url !== 'string' || !/^https?:\/\//i.test(raw.url) || raw.url.length > 8192) return null;
+  if (!KINDS.has(raw.kind)) return null;
+  const out = { url: raw.url, kind: raw.kind, key: keyOf(raw.url) };
+  for (const f of STR_FIELDS) if (typeof raw[f] === 'string' && raw[f]) out[f] = raw[f].slice(0, f === 'thumb' ? 4096 : 300);
+  for (const f of NUM_FIELDS) if (Number.isFinite(Number(raw[f])) && raw[f] !== null && raw[f] !== '') out[f] = Number(raw[f]);
+  for (const f of BOOL_FIELDS) if (typeof raw[f] === 'boolean') out[f] = raw[f];
+  if (out.thumb && !/^https?:\/\//i.test(out.thumb)) delete out.thumb;
+  return out;
+}
+
+// The tokens extractor.js reports for visible media; an item matches any of its own.
+function tokensOf(item) {
+  const t = ['key:' + item.key];
+  if (item.code) t.push('code:' + item.code);
+  if (item.id) t.push('id:' + item.id);
+  return t;
+}
+
+function visibleSet(s) {
+  const out = new Map(); // token -> position on screen
+  if (!s.visible) return out;
+  const frames = Object.keys(s.visible).map(Number).sort((a, b) => a - b); // top frame first
+  for (const f of frames) for (const t of s.visible[f]) if (!out.has(t)) out.set(t, out.size);
+  return out;
+}
+
+function onVisible(tabId, frameId, tokens) {
+  const s = tabState(tabId);
+  s.visible ??= {};
+  const prev = new Set(s.visible[frameId] || []);
+  if (tokens.length) s.visible[frameId] = tokens;
+  else delete s.visible[frameId];
+  // Items that just came into view count as "seen" now.
+  const entered = new Map();
+  tokens.forEach((t, i) => {
+    if (!prev.has(t)) entered.set(t, i);
+  });
+  if (entered.size) {
+    const now = Date.now();
+    for (const it of Object.values(s.items)) {
+      let pos = Infinity;
+      for (const t of tokensOf(it)) if (entered.has(t)) pos = Math.min(pos, entered.get(t));
+      if (pos !== Infinity) {
+        it.seenAt = now;
+        it.seenPos = pos;
+      }
+    }
+  }
+  save(tabId);
+}
+
+function addItems(tabId, items, meta = {}) {
+  const s = tabState(tabId);
+  const vis = visibleSet(s);
+  const now = Date.now();
+  let changed = false;
+  for (const raw of items) {
+    const it = normalize(raw);
+    if (!it || s.hidden[it.key]) continue;
+    const cur = s.items[it.key];
+    if (cur) {
+      // The player requesting a file again means it is (still) on screen.
+      if (raw.source === 'network' && it.kind === 'video' && now - (cur.seenAt || 0) > 3000) {
+        cur.seenAt = now;
+        cur.seenPos = 0;
+        changed = true;
+      }
+      // Same file seen again: keep the freshest URL (signed links expire) and fill in gaps.
+      if (cur.url !== it.url) {
+        cur.url = it.url;
+        changed = true;
+      }
+      for (const [f, v] of Object.entries(it)) {
+        if (cur[f] == null) {
+          cur[f] = v;
+          changed = true;
+        }
+      }
+      // Page data beats network sniffing for naming.
+      if (cur.source === 'network' && it.source && it.source !== 'network') {
+        cur.source = it.source;
+        changed = true;
+      }
+      continue;
+    }
+    it.detectedAt = now;
+    it.seq = s.seq = (s.seq || 0) + 1;
+    // Already on screen before its data arrived (e.g. just opened a post), or
+    // requested by a player.
+    let pos = Infinity;
+    for (const t of tokensOf(it)) if (vis.has(t)) pos = Math.min(pos, vis.get(t));
+    if (pos !== Infinity || (it.source === 'network' && it.kind === 'video')) {
+      it.seenAt = now;
+      it.seenPos = pos === Infinity ? 0 : pos;
+    }
+    if (meta.pageUrl) it.pageUrl = String(meta.pageUrl).slice(0, 2048);
+    if (meta.pageTitle) it.pageTitle = String(meta.pageTitle).slice(0, 300);
+    s.items[it.key] = it;
+    changed = true;
+    if (it.source === 'youtube' && !it.title) fillYoutubeTitle(tabId, it.key);
+  }
+  const keys = Object.keys(s.items);
+  if (keys.length > MAX_ITEMS_PER_TAB) {
+    keys.sort((a, b) => s.items[a].detectedAt - s.items[b].detectedAt);
+    for (const k of keys.slice(0, keys.length - MAX_ITEMS_PER_TAB)) delete s.items[k];
+  }
+  if (changed) {
+    save(tabId);
+    updateBadge(tabId);
+  }
+}
+
+// Titles from the page lag behind YouTube's in-app navigation; oEmbed is exact.
+async function fillYoutubeTitle(tabId, key) {
+  const it = state.get(tabId)?.items[key];
+  if (!it) return;
+  try {
+    const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(it.url), { credentials: 'omit' });
+    if (!r.ok) return;
+    const j = await r.json();
+    const cur = state.get(tabId)?.items[key];
+    if (!cur) return;
+    if (typeof j.title === 'string') cur.title = j.title.slice(0, 300);
+    if (typeof j.author_name === 'string') cur.user = j.author_name.slice(0, 100);
+    save(tabId);
+  } catch {
+    /* offline or private video: keep the page title */
+  }
+}
+
+async function tabMeta(tabId) {
+  try {
+    const t = await chrome.tabs.get(tabId);
+    return { pageUrl: t.url, pageTitle: t.title };
+  } catch {
+    return {};
+  }
+}
+
+// ---------- network sniffing ----------
+
+chrome.webRequest.onBeforeRequest.addListener(
+  (d) => {
+    if (d.tabId >= 0) init().then(() => clearTab(d.tabId));
+  },
+  { urls: ['<all_urls>'], types: ['main_frame'] },
+);
+
+chrome.webRequest.onHeadersReceived.addListener(
+  onHeaders,
+  { urls: ['<all_urls>'], types: ['main_frame', 'sub_frame', 'media', 'xmlhttprequest', 'object', 'other'] },
+  ['responseHeaders'],
+);
+
+function onHeaders(d) {
+  if (d.tabId < 0 || d.statusCode >= 400) return;
+  if (d.initiator && d.initiator.startsWith('chrome-extension://')) return;
+  let u;
+  try {
+    u = new URL(d.url);
+  } catch {
+    return;
+  }
+  if (!/^https?:$/.test(u.protocol) || SKIP_SNIFF_HOSTS.test(u.hostname)) return;
+  if (/[?&](bytestart|byteend|range)=/i.test(u.search)) return;
+
+  const h = {};
+  for (const x of d.responseHeaders || []) h[x.name.toLowerCase()] = x.value || '';
+  const ct = (h['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const ext = ((/\.([a-z0-9]{2,5})$/i.exec(u.pathname) || [])[1] || '').toLowerCase();
+
+  let size = 0;
+  const cr = /\/(\d+)\s*$/.exec(h['content-range'] || '');
+  if (cr) size = Number(cr[1]);
+  else if (d.statusCode === 200) size = Number(h['content-length']) || 0;
+
+  let kind = null;
+  if (/mpegurl/.test(ct) || ext === 'm3u8') kind = 'hls';
+  else if (ct === 'application/dash+xml' || ext === 'mpd') kind = 'dash';
+  else if (ext === 'ts' || ext === 'm4s' || ct === 'video/mp2t' || ct === 'video/iso.segment') return; // segments
+  else if (ct.startsWith('video/') || ((!ct || ct.includes('octet-stream')) && VIDEO_EXTS.has(ext))) {
+    if (d.type === 'media' || d.type === 'main_frame' || d.type === 'sub_frame' || d.type === 'object') kind = 'video';
+    // Full files fetched by script (not chunks): require a known extension and a real size.
+    else if (d.statusCode === 200 && size >= 5e6 && VIDEO_EXTS.has(ext)) kind = 'video';
+  }
+  if (!kind) return;
+
+  const item = { url: d.url, kind, source: 'network', mime: ct || undefined, size: size || undefined };
+  init().then(async () => {
+    const meta = await tabMeta(d.tabId);
+    if (kind === 'hls') await probePlaylist(d.tabId, item);
+    if (!state.has(d.tabId) || !tabState(d.tabId).hidden[keyOf(item.url)]) addItems(d.tabId, [item], meta);
+  });
+}
+
+function hlsAttrs(s) {
+  const o = {};
+  const re = /([A-Z0-9-]+)=("([^"]*)"|[^,]*)/g;
+  let m;
+  while ((m = re.exec(s))) o[m[1]] = m[3] ?? m[2];
+  return o;
+}
+
+// Look inside a sniffed .m3u8: list master playlists once and hide their
+// variant/rendition playlists, flag DRM, compute duration.
+async function probePlaylist(tabId, item) {
+  const s = tabState(tabId);
+  if (s.items[keyOf(item.url)]) return;
+  let text = '';
+  try {
+    const r = await fetch(item.url, { credentials: 'include' });
+    if (r.ok) text = await r.text();
+  } catch {
+    return;
+  }
+  if (!text.includes('#EXTM3U')) return;
+  if (/#EXT-X-(SESSION-)?KEY:[^\n]*(METHOD=SAMPLE-AES|KEYFORMAT="(?!identity")[^"]+")/i.test(text)) item.drm = true;
+
+  const lines = text.split(/\r?\n/);
+  if (text.includes('#EXT-X-STREAM-INF')) {
+    let variants = 0;
+    let best = null;
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i].trim();
+      if (l.startsWith('#EXT-X-STREAM-INF:')) {
+        const a = hlsAttrs(l.slice(18));
+        let j = i + 1;
+        while (j < lines.length && (!lines[j].trim() || lines[j].trim().startsWith('#'))) j++;
+        if (j >= lines.length) break;
+        hide(s, new URL(lines[j].trim(), item.url).href);
+        variants++;
+        const [w, hgt] = (a.RESOLUTION || '').split('x').map(Number);
+        if (hgt && (!best || hgt > best.h)) best = { w, h: hgt };
+        i = j;
+      } else if (l.startsWith('#EXT-X-MEDIA:') || l.startsWith('#EXT-X-I-FRAME-STREAM-INF:')) {
+        const a = hlsAttrs(l.slice(l.indexOf(':') + 1));
+        if (a.URI) hide(s, new URL(a.URI, item.url).href);
+      }
+    }
+    item.variants = variants;
+    if (best) {
+      item.width = best.w;
+      item.height = best.h;
+    }
+  } else {
+    let dur = 0;
+    for (const l of lines) if (l.startsWith('#EXTINF:')) dur += parseFloat(l.slice(8)) || 0;
+    if (dur) item.duration = Math.round(dur);
+  }
+  save(tabId);
+}
+
+function hide(s, url) {
+  const k = keyOf(url);
+  s.hidden[k] = true;
+  delete s.items[k];
+}
+
+// ---------- downloads ----------
+
+function clean(str, max = 120) {
+  const s = String(str)
+    .replace(/[\u0000-\u001f\u007f<>:"/\\|?*~]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+    .replace(/^[.\s]+|[.\s]+$/g, '');
+  return s || 'video';
+}
+
+function lastSeg(url) {
+  try {
+    const p = new URL(url).pathname.split('/').filter(Boolean).pop() || '';
+    return decodeURIComponent(p).replace(/\.[a-z0-9]{2,5}$/i, '');
+  } catch {
+    return '';
+  }
+}
+
+function extFor(item) {
+  let ext = '';
+  try {
+    ext = ((/\.([a-z0-9]{2,5})$/i.exec(new URL(item.url).pathname) || [])[1] || '').toLowerCase();
+  } catch {
+    /* ignore */
+  }
+  const ok = item.kind === 'image'
+    ? ['jpg', 'jpeg', 'png', 'webp', 'heic', 'gif', 'avif']
+    : ['mp4', 'm4v', 'webm', 'mov', 'mkv', 'flv', 'avi', 'ogv'];
+  if (ok.includes(ext)) return ext;
+  if (item.mime === 'video/webm') return 'webm';
+  return item.kind === 'image' ? 'jpg' : 'mp4';
+}
+
+// Returns the path relative to the Downloads folder, without extension.
+function baseNameFor(item) {
+  if (item.source === 'instagram' || item.source === 'threads') {
+    const dir = (item.source === 'instagram' ? 'Instagram' : 'Threads') + '/' + clean(item.user || 'unknown', 60) + '/';
+    const date = item.takenAt ? new Date(item.takenAt * 1000).toISOString().slice(0, 10) : '';
+    const idx = item.index ? String(item.index).padStart(2, '0') : '';
+    const name = [date, item.code, idx].filter(Boolean).join('_') || lastSeg(item.url);
+    return dir + clean(name);
+  }
+  let name = item.title || item.pageTitle || lastSeg(item.url);
+  if (item.quality) name += ` (${item.quality})`;
+  else if (item.height) name += ` ${item.height}p`;
+  return clean(name);
+}
+
+async function download(item, opts = {}) {
+  if (item.kind === 'ytdlp') return startYtdlp(item, opts.quality, opts.tabId);
+  if (item.kind === 'dash') throw new Error('dash (.mpd) streams are not supported');
+  if (item.drm) throw new Error('this stream is drm-protected');
+  if (item.kind === 'hls') {
+    const job = { url: item.url, filename: baseNameFor(item), referer: item.pageUrl || '' };
+    await chrome.tabs.create({ url: chrome.runtime.getURL('hls.html') + '#' + encodeURIComponent(JSON.stringify(job)) });
+    return { opened: true };
+  }
+  const filename = baseNameFor(item) + '.' + extFor(item);
+  try {
+    return { id: await chrome.downloads.download({ url: item.url, filename, conflictAction: 'uniquify' }) };
+  } catch (e) {
+    if (!/filename/i.test(String(e && e.message))) throw e;
+    return { id: await chrome.downloads.download({ url: item.url, conflictAction: 'uniquify' }) };
+  }
+}
+
+// ---------- yt-dlp helper (native messaging) ----------
+
+const HOST_NAME = 'com.unigrb.ytdlp';
+const QUALITIES = ['best', '2160', '1440', '1080', '720', '480', '360', 'mp3', 'm4a'];
+let port = null;
+let pingWaiters = [];
+// jobId -> { id, key, tabId, url, title, quality, status, stage, percent, speed, eta, file, folder, error, startedAt }
+let jobs = {};
+let jobsLoaded = null;
+let jobsTimer = 0;
+
+function loadJobs() {
+  jobsLoaded ??= chrome.storage.session.get('jobs').then((r) => {
+    jobs = { ...(r.jobs || {}), ...jobs };
+    // A worker restart loses the helper connection; downloads still finish on disk.
+    for (const j of Object.values(jobs)) {
+      if (j.status === 'running' && !port) {
+        j.status = 'unknown';
+        j.stage = 'lost track after a restart; check the folder';
+      }
+    }
+  }).catch(() => {});
+  return jobsLoaded;
+}
+
+function saveJobs() {
+  if (jobsTimer) return;
+  jobsTimer = setTimeout(() => {
+    jobsTimer = 0;
+    // Keep the 100 newest.
+    const list = Object.values(jobs).sort((a, b) => b.startedAt - a.startedAt);
+    jobs = Object.fromEntries(list.slice(0, 100).map((j) => [j.id, j]));
+    chrome.storage.session.set({ jobs }).catch(() => {});
+  }, 250);
+}
+
+function helperMissing(err) {
+  return /not found|forbidden|specified native messaging host/i.test(err || '')
+    ? 'the yt-dlp helper is not installed. run native/install.sh in the extension folder, then restart brave.'
+    : 'yt-dlp helper stopped: ' + (err || 'unknown error');
+}
+
+function nativePort() {
+  if (port) return port;
+  port = chrome.runtime.connectNative(HOST_NAME);
+  port.onMessage.addListener(onNative);
+  port.onDisconnect.addListener(() => {
+    const err = chrome.runtime.lastError && chrome.runtime.lastError.message;
+    port = null;
+    for (const w of pingWaiters) w({ error: helperMissing(err) });
+    pingWaiters = [];
+    for (const j of Object.values(jobs)) {
+      if (j.status === 'running') {
+        j.status = 'error';
+        j.error = helperMissing(err);
+      }
+    }
+    saveJobs();
+  });
+  return port;
+}
+
+function onNative(m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.type === 'pong') {
+    for (const w of pingWaiters) w(m);
+    pingWaiters = [];
+    return;
+  }
+  const j = jobs[m.job];
+  if (!j) return;
+  if (m.type === 'progress') {
+    j.stage = m.stage || j.stage;
+    if (typeof m.percent === 'number') j.percent = m.percent;
+    j.speed = m.speed || '';
+    j.eta = m.eta || '';
+  } else if (m.type === 'done') {
+    j.status = 'done';
+    j.percent = 100;
+    j.file = m.file || '';
+    j.folder = m.folder || '';
+  } else if (m.type === 'cancelled') {
+    j.status = 'cancelled';
+  } else if (m.type === 'error') {
+    j.status = 'error';
+    j.error = String(m.error || 'failed').slice(0, 500);
+  }
+  saveJobs();
+}
+
+function pingHelper() {
+  return new Promise((resolve) => {
+    try {
+      pingWaiters.push(resolve);
+      nativePort().postMessage({ cmd: 'ping' });
+    } catch (e) {
+      resolve({ error: helperMissing(String(e && e.message)) });
+    }
+    setTimeout(() => resolve({ error: 'the yt-dlp helper did not answer.' }), 20000);
+  });
+}
+
+async function startYtdlp(item, quality, tabId) {
+  await loadJobs();
+  if (!QUALITIES.includes(quality)) {
+    quality = (await chrome.storage.local.get('ytQuality')).ytQuality || 'best';
+  }
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  jobs[id] = {
+    id, key: item.key, tabId, url: item.url, title: item.title || item.pageTitle || item.url,
+    quality, status: 'running', stage: 'starting', percent: 0, startedAt: Date.now(),
+  };
+  saveJobs();
+  const folder = item.source === 'youtube' ? 'YouTube' : 'yt-dlp';
+  try {
+    nativePort().postMessage({ cmd: 'download', job: id, url: item.url, quality, folder });
+  } catch (e) {
+    jobs[id].status = 'error';
+    jobs[id].error = helperMissing(String(e && e.message));
+    saveJobs();
+  }
+  return { job: id };
+}
+
+function latestJobs() {
+  const byKey = {};
+  for (const j of Object.values(jobs)) if (!byKey[j.key] || j.startedAt > byKey[j.key].startedAt) byKey[j.key] = j;
+  return byKey;
+}
+
+// Order: what is on screen now (in screen order), then the rest by when it was
+// last on screen, then never-seen items newest-found first. Carousel parts stay
+// in their own order.
+function sortedItems(s) {
+  const vis = visibleSet(s);
+  const items = Object.values(s.items).map((i) => {
+    let vp = Infinity;
+    for (const t of tokensOf(i)) if (vis.has(t)) vp = Math.min(vp, vis.get(t));
+    return { ...i, filename: baseNameFor(i), onScreen: vp !== Infinity, vp };
+  });
+  items.sort((a, b) =>
+    a.vp - b.vp
+    || (b.vp === Infinity ? (b.seenAt || 0) - (a.seenAt || 0) : 0)
+    || (a.code && a.code === b.code ? (a.index || 0) - (b.index || 0) : 0)
+    || (a.seenPos ?? 0) - (b.seenPos ?? 0)
+    || (b.seq || b.detectedAt || 0) - (a.seq || a.detectedAt || 0));
+  for (const i of items) delete i.vp;
+  return items;
+}
+
+// ---------- messages ----------
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  handle(msg, sender).then(
+    (r) => sendResponse(r ?? { ok: true }),
+    (e) => sendResponse({ error: String((e && e.message) || e) }),
+  );
+  return true;
+});
+
+async function handle(msg, sender) {
+  await init();
+  if (!msg || typeof msg !== 'object') return null;
+
+  if (msg.type === 'found') {
+    if (!sender.tab || sender.tab.id < 0 || !Array.isArray(msg.items)) return null;
+    addItems(sender.tab.id, msg.items, { pageUrl: sender.tab.url, pageTitle: sender.tab.title });
+    return null;
+  }
+  if (msg.type === 'visible') {
+    if (!sender.tab || sender.tab.id < 0 || !Array.isArray(msg.tokens)) return null;
+    const tokens = msg.tokens.filter((t) => typeof t === 'string' && t.length < 2100).slice(0, 200);
+    onVisible(sender.tab.id, sender.frameId || 0, tokens);
+    return null;
+  }
+
+  // Everything below is only for the extension's own pages (popup, HLS page).
+  if (!sender.url || !sender.url.startsWith(EXT_ORIGIN)) return { error: 'forbidden' };
+  const s = state.get(msg.tabId);
+
+  switch (msg.type) {
+    case 'list': {
+      await loadJobs();
+      const byKey = latestJobs();
+      const items = s ? sortedItems(s) : [];
+      for (const i of items) if (byKey[i.key]) i.job = byKey[i.key];
+      return { items };
+    }
+    case 'ping':
+      return pingHelper();
+    case 'ytdlpPage': {
+      // Fallback for any site yt-dlp knows: download the tab's page URL.
+      const t = await chrome.tabs.get(msg.tabId);
+      if (!t || !/^https?:/.test(t.url || '')) throw new Error('this tab has no web page');
+      addItems(msg.tabId, [{ url: t.url, kind: 'ytdlp', source: /youtube\.com|youtu\.be/.test(t.url) ? 'youtube' : 'yt-dlp', title: t.title }],
+        { pageUrl: t.url, pageTitle: t.title });
+      const item = tabState(msg.tabId).items[keyOf(t.url)];
+      if (!item) throw new Error('could not add this page');
+      item.seenAt = Date.now();
+      return startYtdlp(item, msg.quality, msg.tabId);
+    }
+    case 'cancelJob':
+      if (port && jobs[msg.job]) port.postMessage({ cmd: 'cancel', job: msg.job });
+      return { ok: true };
+    case 'reveal': {
+      const j = jobs[msg.job];
+      if (!j || !j.folder) throw new Error('unknown download');
+      nativePort().postMessage({ cmd: 'reveal', path: j.file || j.folder });
+      return { ok: true };
+    }
+    case 'clear':
+      clearTab(msg.tabId);
+      return { ok: true };
+    case 'download': {
+      const item = s && s.items[msg.key];
+      if (!item) throw new Error('item not found (page reloaded?)');
+      return download(item, { quality: msg.quality, tabId: msg.tabId });
+    }
+    case 'downloadMany': {
+      let started = 0;
+      const errors = [];
+      for (const key of msg.keys || []) {
+        const item = s && s.items[key];
+        if (!item || item.kind === 'hls' || item.kind === 'dash' || item.kind === 'ytdlp' || item.drm) continue;
+        try {
+          await download(item);
+          started++;
+        } catch (e) {
+          errors.push(String((e && e.message) || e));
+        }
+      }
+      return { started, errors };
+    }
+    default:
+      return { error: 'unknown message' };
+  }
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  init().then(() => clearTab(tabId));
+});

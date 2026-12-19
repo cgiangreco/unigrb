@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>unigrb</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="row">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="">
+        <h1>unigrb</h1>
+      </div>
+      <div class="spacer"></div>
+      <button id="page" class="ghost" title="download this page's video with yt-dlp (works on youtube and 1000+ other sites)">yt-dlp this page</button>
+      <button id="clear" class="ghost" title="forget everything found on this tab">clear</button>
+    </div>
+    <div class="row">
+      <div class="tabs" role="tablist">
+        <button id="tab-video" class="tab active" data-filter="video">videos <span class="n">0</span></button>
+        <button id="tab-image" class="tab" data-filter="image" hidden>photos <span class="n">0</span></button>
+      </div>
+      <div class="spacer"></div>
+      <button id="all" class="primary" disabled>download all</button>
+    </div>
+  </header>
+  <ul id="list"></ul>
+  <div id="empty" hidden>
+    <p><strong>nothing found on this tab yet</strong></p>
+    <p>start playing the video, or reload the page so unigrb sees it load.</p>
+    <p>on instagram: open the post or reel, or scroll through a profile. every video that loads shows up here.</p>
+  </div>
+  <footer id="status"></footer>
+  <script src="common.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

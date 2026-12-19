@@ -1,0 +1,60 @@
+{
+  "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxeYlDt3mvK0g/h1sQj9fuqm34gtDpclZyTR+K2ifkvG8WgqvaOkmoDuziHNDvO2MGQyGVQq5jCrP/5DwFfLPuDndPc5ibAC2glFlRLFiYgtgN1Uzbne2fV3FC/js2qulOBqD1BsEyvbq+taaY9INtu9+BMYDpe7Clv9avXLokBP8MHgLSKDPQxtdFPtYxkzcoAEaiPW+/xAlQWl/G4MMrH7bxCP9z+TC5wnx743PAte/wtbmhPqTD3LN8izgti4mBR695l1vIzFJuiCRm4UDMjZFmBXn6hMMAmJoQ817CD/NQlDFWS3kqTqsNpJT1HXBCfs/Bz92D9pedzM6LuB4EQIDAQAB",
+  "name": "unigrb",
+  "version": "0.4.0",
+  "description": "universal video and picture grabber: instagram, threads, facebook, x, hls streams, and youtube + 1000 sites via yt-dlp.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "downloads",
+    "storage",
+    "webRequest",
+    "declarativeNetRequestWithHostAccess",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "unigrb",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "extractor.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "relay.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}

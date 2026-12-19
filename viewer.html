@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <title>preview – unigrb</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="icons/icon48.png" alt=""><span>unigrb</span></div>
+    <div class="counter" id="counter"></div>
+    <div class="info">
+      <div class="title" id="title"></div>
+      <div class="sub" id="sub"></div>
+    </div>
+    <div class="actions">
+      <button id="download" class="primary" title="download (d)">download</button>
+      <a id="open" class="button" target="_blank" rel="noreferrer" title="open the file itself in a new tab">open file ↗</a>
+      <button id="copy" title="copy url">copy url</button>
+    </div>
+  </header>
+  <main>
+    <button class="nav prev" id="prev" title="previous (←)">‹</button>
+    <div id="stage"></div>
+    <button class="nav next" id="next" title="next (→)">›</button>
+  </main>
+  <nav id="strip"></nav>
+  <script src="common.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>
