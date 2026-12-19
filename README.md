@@ -30,7 +30,7 @@ unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It 
 ## install (brave / chrome / edge)
 
 > [!IMPORTANT]
-> **YouTube downloads need `yt-dlp`** and the small helper that connects it to unigrb. Everything else works without it. See [youtube / yt-dlp helper](#youtube--yt-dlp-helper) below for the one-time setup.
+> **YouTube downloads need `yt-dlp`** and the small helper that connects it to unigrb. Everything else works without it. See [youtube / yt-dlp helper](#youtube--yt-dlp-helper) for the one-time setup.
 
 1. Open `brave://extensions` (or `chrome://extensions`).
 2. Turn on **Developer mode** (top right).
@@ -42,7 +42,7 @@ After editing the code, click the reload icon on the extension card, then reload
 ## install (firefox 140+)
 
 > [!IMPORTANT]
-> **YouTube downloads need `yt-dlp`** and the small helper that connects it to unigrb. Everything else works without it. See [youtube / yt-dlp helper](#youtube--yt-dlp-helper) below for the one-time setup.
+> **YouTube downloads need `yt-dlp`** and the small helper that connects it to unigrb. Everything else works without it. See [youtube / yt-dlp helper](#youtube--yt-dlp-helper) for the one-time setup.
 
 Firefox only keeps extensions that Mozilla has signed.
 
@@ -54,27 +54,6 @@ Firefox only keeps extensions that Mozilla has signed.
 For quick testing without signing: `about:debugging` → This Firefox → **Load Temporary Add-on** → pick the zip. It's removed when Firefox restarts.
 
 New version: bump `version` in `manifest.json`, rebuild, and upload it to the same add-on on AMO.
-
-## privacy
-
-unigrb collects nothing and sends nothing to the developer or any other server. Everything stays in your browser and on your machine:
-
-- the found-media list lives in the browser's session storage and is cleared when the tab navigates or closes
-- the download history and your settings live in the extension's local storage on your machine, and you can clear the history anytime in settings
-- downloads go straight from the site to your Downloads folder
-- the yt-dlp helper runs locally; it only contacts the site of the video you asked it to download
-
-The Firefox package declares `data_collection_permissions: none`.
-
-## how it finds videos
-
-| Method | Catches |
-| --- | --- |
-| Reads the page's JSON (fetch/XHR responses + embedded `<script>` data) | Instagram/Threads `video_versions` (full MP4 with audio, highest resolution), Facebook `playable_url_quality_hd`, X `variants` (highest bitrate), JSON-LD `VideoObject`, any `.mp4/.webm/.m3u8/...` URL |
-| Watches network responses | Direct video files played by `<video>`, HLS (`.m3u8`) and DASH (`.mpd`) playlists |
-| Scans the DOM | `<video src>`, `<source>`, `og:video` meta tags |
-
-HLS streams open a downloader tab that fetches all segments (6 at a time), decrypts AES-128 if needed, and saves one `.ts` file (or `.mp4` for fMP4 streams). If the stream keeps audio separate, it saves a second audio file and shows the `ffmpeg` command to merge them.
 
 ## youtube / yt-dlp helper
 
@@ -100,6 +79,27 @@ Good to know:
 - YouTube videos show up in the list like any other. Pick a quality and press download. Files go to `Downloads/YouTube/`, sites from the yt-dlp button to `Downloads/yt-dlp/`.
 - For age-restricted, private or members-only videos, the helper retries once with your browser's cookies.
 - The helper uses the newest yt-dlp it finds (`/usr/bin`, `/usr/local/bin`, `~/.local/bin`) and only opens or deletes files inside your Downloads folder.
+
+## privacy
+
+unigrb collects nothing and sends nothing to the developer or any other server. Everything stays in your browser and on your machine:
+
+- the found-media list lives in the browser's session storage and is cleared when the tab navigates or closes
+- the download history and your settings live in the extension's local storage on your machine, and you can clear the history anytime in settings
+- downloads go straight from the site to your Downloads folder
+- the yt-dlp helper runs locally; it only contacts the site of the video you asked it to download
+
+The Firefox package declares `data_collection_permissions: none`.
+
+## how it finds videos
+
+| Method | Catches |
+| --- | --- |
+| Reads the page's JSON (fetch/XHR responses + embedded `<script>` data) | Instagram/Threads `video_versions` (full MP4 with audio, highest resolution), Facebook `playable_url_quality_hd`, X `variants` (highest bitrate), JSON-LD `VideoObject`, any `.mp4/.webm/.m3u8/...` URL |
+| Watches network responses | Direct video files played by `<video>`, HLS (`.m3u8`) and DASH (`.mpd`) playlists |
+| Scans the DOM | `<video src>`, `<source>`, `og:video` meta tags |
+
+HLS streams open a downloader tab that fetches all segments (6 at a time), decrypts AES-128 if needed, and saves one `.ts` file (or `.mp4` for fMP4 streams). If the stream keeps audio separate, it saves a second audio file and shows the `ffmpeg` command to merge them.
 
 ## history and settings
 
