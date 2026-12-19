@@ -33,6 +33,7 @@ ENV = dict(os.environ)
 ENV["PATH"] = os.pathsep.join([p for p in ENV.get("PATH", "").split(os.pathsep) if p] + EXTRA_PATH)
 ENV["PYTHONUNBUFFERED"] = "1"
 
+BROWSERS = {"brave", "chrome", "chromium", "edge", "vivaldi", "opera", "firefox"}
 QUALITIES = {"best", "2160", "1440", "1080", "720", "480", "360", "mp3", "m4a"}
 FOLDER_RE = re.compile(r"^[\w .()-]{1,40}$")
 NEEDS_COOKIES = re.compile(r"sign in|log ?in|cookies|age-restricted|confirm your age|private video|members-only", re.I)
@@ -98,7 +99,7 @@ def download_dir():
     return os.path.join(HOME, "Downloads")
 
 
-def build_args(ytdlp, url, quality, outdir, cookies):
+def build_args(ytdlp, url, quality, outdir, cookies, browser):
     args = [
         ytdlp, "--no-playlist", "--newline", "--no-colors", "--progress",
         "--progress-template", "download:VGPROG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
@@ -116,12 +117,12 @@ def build_args(ytdlp, url, quality, outdir, cookies):
         h = int(quality)
         args += ["-f", f"bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b", "--merge-output-format", "mp4"]
     if cookies:
-        args += ["--cookies-from-browser", "brave"]
+        args += ["--cookies-from-browser", browser]
     args += ["--", url]
     return args
 
 
-def run_job(job, url, quality, folder):
+def run_job(job, url, quality, folder, browser):
     found = find_ytdlp()
     if not found:
         send({"type": "error", "job": job, "error": "yt-dlp was not found. install it (e.g. sudo pacman -S yt-dlp)."})
@@ -134,12 +135,12 @@ def run_job(job, url, quality, folder):
         file = None
         last_sent = 0.0
         p = subprocess.Popen(
-            build_args(found[0], url, quality, outdir, cookies),
+            build_args(found[0], url, quality, outdir, cookies, browser),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
             env=ENV, start_new_session=True,
         )
         jobs[job] = p
-        send({"type": "progress", "job": job, "stage": "starting" if not cookies else "retrying with Brave cookies"})
+        send({"type": "progress", "job": job, "stage": "starting" if not cookies else f"retrying with {browser} cookies"})
         for line in p.stdout:
             line = line.rstrip()
             if line.startswith("VGPROG "):
@@ -205,7 +206,8 @@ def main():
             if not job or not re.match(r"^https?://", url):
                 send({"type": "error", "job": job, "error": "invalid request"})
                 continue
-            t = threading.Thread(target=run_job, args=(job, url, quality, folder), daemon=False)
+            browser = msg.get("browser") if msg.get("browser") in BROWSERS else "brave"
+            t = threading.Thread(target=run_job, args=(job, url, quality, folder, browser), daemon=False)
             t.start()
             threads.append(t)
         elif cmd == "cancel":

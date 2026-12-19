@@ -213,6 +213,21 @@ async function main() {
   });
   ytQuality = (await chrome.storage.local.get('ytQuality')).ytQuality || 'best';
 
+  // Firefox lets users switch off "access all websites"; without it nothing is found.
+  const ALL = { origins: ['<all_urls>'] };
+  if (chrome.permissions && !(await chrome.permissions.contains(ALL).catch(() => true))) {
+    $('#perm').hidden = false;
+    $('#grant').addEventListener('click', () => {
+      // Must be called straight from the click, with no await before it.
+      chrome.permissions.request(ALL).then((ok) => {
+        if (ok) {
+          $('#perm').hidden = true;
+          $('#status').textContent = 'thanks! reload the page you want to grab from.';
+        }
+      });
+    });
+  }
+
   $('#page').addEventListener('click', async () => {
     $('#page').disabled = true;
     $('#status').textContent = 'sending this page to yt-dlp…';

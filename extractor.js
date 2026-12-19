@@ -339,11 +339,6 @@
       }, () => {});
       return p;
     };
-    try {
-      Object.defineProperty(wrapped, 'toString', { value: () => nativeFetch.toString() });
-    } catch {
-      /* ignore */
-    }
     window.fetch = wrapped;
   }
 
@@ -453,10 +448,25 @@
     return id && /^[\w-]{11}$/.test(id) ? id : null;
   }
 
+  // Title and channel straight from YouTube's player on the page. Only trusted
+  // when the player reports the same video id (it lags during navigation).
+  function youtubePlayerInfo(id) {
+    for (const p of document.querySelectorAll('#movie_player, #shorts-player, .html5-video-player')) {
+      try {
+        const d = typeof p.getVideoData === 'function' && p.getVideoData();
+        if (d && d.video_id === id && d.title) return { title: String(d.title).slice(0, 300), user: d.author ? String(d.author).slice(0, 100) : undefined };
+      } catch {
+        /* not ready */
+      }
+    }
+    return {};
+  }
+
   function reportYoutube() {
     const id = youtubeId();
     if (!id) return;
     emit({
+      ...youtubePlayerInfo(id),
       source: 'youtube', kind: 'ytdlp', id,
       url: location.pathname.startsWith('/shorts/') ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`,
       thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,

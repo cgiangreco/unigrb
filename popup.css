@@ -226,3 +226,17 @@ select.quality {
 #empty strong { color: var(--fg); font-size: 14px; }
 footer { padding: 7px 14px 9px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; min-height: 30px; }
 footer:empty { display: none; }
+
+#perm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 8px 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  font-size: 12.5px;
+}
+#perm[hidden] { display: none; }
+#perm span { flex: 1; }

@@ -2,10 +2,10 @@
 
 <h1 align="center">unigrb</h1>
 
-<p align="center">universal video and picture grabber for chromium / brave</p>
+<p align="center">universal video and picture grabber for chromium browsers and firefox</p>
 
 
-unigrb is a small, dependency-free Chromium extension (Manifest V3) that finds videos on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites through a small local `yt-dlp` helper.
+unigrb is a small, dependency-free browser extension (Manifest V3, Chromium and Firefox) that finds videos on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites through a small local `yt-dlp` helper.
 
 ## install (brave / chrome / edge)
 
@@ -15,6 +15,29 @@ unigrb is a small, dependency-free Chromium extension (Manifest V3) that finds v
 4. Pin the extension. The badge shows how many videos the current tab has.
 
 After editing the code, click the reload icon on the extension card, then reload the tabs you want to use it on.
+
+## install (firefox 140+)
+
+Firefox only keeps extensions that Mozilla has signed.
+
+1. Build the package: `python3 tools/build.py`, which writes `dist/unigrb-<version>-firefox.zip`.
+2. Sign it privately: on [addons.mozilla.org/developers](https://addons.mozilla.org/developers/), choose **Submit a New Add-on → On your own** and upload the zip. It isn't listed anywhere. Download the signed `.xpi` when it's ready.
+3. Open the `.xpi` in Firefox (or drag it onto a Firefox window) to install it.
+4. If the popup asks for access to all websites, click **allow**.
+
+For quick testing without signing: `about:debugging` → This Firefox → **Load Temporary Add-on** → pick the zip. It's removed when Firefox restarts.
+
+New version: bump `version` in `manifest.json`, rebuild, and upload it to the same add-on on AMO.
+
+## privacy
+
+unigrb collects nothing and sends nothing to the developer or any other server. Everything stays in your browser and on your machine:
+
+- the found-media list lives in the browser's session storage and is cleared when the tab navigates or closes
+- downloads go straight from the site to your Downloads folder
+- the yt-dlp helper runs locally; it only contacts the site of the video you asked it to download
+
+The Firefox package declares `data_collection_permissions: none`.
 
 ## how it finds videos
 
@@ -33,14 +56,14 @@ YouTube doesn't give the browser plain video files (SABR streaming, signed URLs,
 Setup (once):
 
 1. Install `yt-dlp`, `ffmpeg` and `deno` (Arch/CachyOS: `sudo pacman -S yt-dlp ffmpeg deno`). Keep `yt-dlp` updated; YouTube breaks old versions.
-2. Run `native/install.sh`. It registers `native/unigrb_host.py` for Brave, Chrome and Chromium. Run it again if you move this folder.
-3. Restart Brave.
+2. Run `native/install.sh`. It registers `native/unigrb_host.py` for Brave, Chrome, Chromium, Vivaldi, Edge, Firefox, LibreWolf and Floorp. Run it again if you move this folder or install another browser.
+3. Restart the browser.
 
 Then:
 
 - On a YouTube video, short, live stream or embedded YouTube player, the video shows up in the list. Pick a quality (Best, 4K…360p, MP3, M4A) and press Download. Progress shows in the popup, and 📂 opens the folder. Files go to `Downloads/YouTube/<title> [<id>].mp4`.
 - **yt-dlp this page** (popup header) sends the current tab's URL to yt-dlp. Use it for any site yt-dlp supports, including ones where the extension's own detection doesn't work (DASH streams, etc.). Files go to `Downloads/yt-dlp/`.
-- If yt-dlp says a video needs sign-in (age-restricted, private, members-only), the helper retries once with `--cookies-from-browser brave`.
+- If yt-dlp says a video needs sign-in (age-restricted, private, members-only), the helper retries once with your browser's cookies (`--cookies-from-browser`, using whichever browser you're in).
 - The helper uses the newest `yt-dlp` it finds in `/usr/bin`, `/usr/local/bin` or `~/.local/bin`.
 
 ## order and preview
@@ -75,6 +98,7 @@ Then:
 - `viewer.*`: the preview tab
 - `common.js`: helpers shared by popup and viewer
 - `native/`: the yt-dlp helper and its installer
+- `tools/build.py`: builds the Firefox and Chromium upload zips into `dist/`
 - `hls.*`: HLS segment downloader
 
 License: MIT

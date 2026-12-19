@@ -4,3 +4,4 @@ __pycache__/
 *.crx
 *.zip
 .DS_Store
+dist/

@@ -196,7 +196,6 @@ function addItems(tabId, items, meta = {}) {
     if (meta.pageTitle) it.pageTitle = String(meta.pageTitle).slice(0, 300);
     s.items[it.key] = it;
     changed = true;
-    if (it.source === 'youtube' && !it.title) fillYoutubeTitle(tabId, it.key);
   }
   const keys = Object.keys(s.items);
   if (keys.length > MAX_ITEMS_PER_TAB) {
@@ -206,24 +205,6 @@ function addItems(tabId, items, meta = {}) {
   if (changed) {
     save(tabId);
     updateBadge(tabId);
-  }
-}
-
-// Titles from the page lag behind YouTube's in-app navigation; oEmbed is exact.
-async function fillYoutubeTitle(tabId, key) {
-  const it = state.get(tabId)?.items[key];
-  if (!it) return;
-  try {
-    const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(it.url), { credentials: 'omit' });
-    if (!r.ok) return;
-    const j = await r.json();
-    const cur = state.get(tabId)?.items[key];
-    if (!cur) return;
-    if (typeof j.title === 'string') cur.title = j.title.slice(0, 300);
-    if (typeof j.author_name === 'string') cur.user = j.author_name.slice(0, 100);
-    save(tabId);
-  } catch {
-    /* offline or private video: keep the page title */
   }
 }
 
@@ -253,7 +234,8 @@ chrome.webRequest.onHeadersReceived.addListener(
 
 function onHeaders(d) {
   if (d.tabId < 0 || d.statusCode >= 400) return;
-  if (d.initiator && d.initiator.startsWith('chrome-extension://')) return;
+  // Our own requests (stream page, playlist probes): Chromium sets initiator, Firefox originUrl.
+  if (/^(chrome|moz)-extension:\/\//.test(d.initiator || d.originUrl || '')) return;
   let u;
   try {
     u = new URL(d.url);
@@ -427,6 +409,13 @@ async function download(item, opts = {}) {
 // ---------- yt-dlp helper (native messaging) ----------
 
 const HOST_NAME = 'com.unigrb.ytdlp';
+// Which browser's cookies yt-dlp should borrow for sign-in-only videos.
+const BROWSER = navigator.userAgent.includes('Firefox') ? 'firefox'
+  : (navigator.brave || (navigator.userAgentData?.brands || []).some((b) => /brave/i.test(b.brand))) ? 'brave'
+  : navigator.userAgent.includes('Edg/') ? 'edge'
+  : navigator.userAgent.includes('Vivaldi') ? 'vivaldi'
+  : navigator.userAgent.includes('OPR/') ? 'opera'
+  : 'chrome';
 const QUALITIES = ['best', '2160', '1440', '1080', '720', '480', '360', 'mp3', 'm4a'];
 let port = null;
 let pingWaiters = [];
@@ -462,7 +451,7 @@ function saveJobs() {
 
 function helperMissing(err) {
   return /not found|forbidden|specified native messaging host/i.test(err || '')
-    ? 'the yt-dlp helper is not installed. run native/install.sh in the extension folder, then restart brave.'
+    ? 'the yt-dlp helper is not installed. run native/install.sh in the extension folder, then restart the browser.'
     : 'yt-dlp helper stopped: ' + (err || 'unknown error');
 }
 
@@ -539,7 +528,7 @@ async function startYtdlp(item, quality, tabId) {
   saveJobs();
   const folder = item.source === 'youtube' ? 'YouTube' : 'yt-dlp';
   try {
-    nativePort().postMessage({ cmd: 'download', job: id, url: item.url, quality, folder });
+    nativePort().postMessage({ cmd: 'download', job: id, url: item.url, quality, folder, browser: BROWSER });
   } catch (e) {
     jobs[id].status = 'error';
     jobs[id].error = helperMissing(String(e && e.message));
