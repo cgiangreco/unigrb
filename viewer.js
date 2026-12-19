@@ -32,7 +32,7 @@ function renderStage(cur) {
   if (cur.kind === 'image') {
     const img = el('img', { src: cur.url, alt: '' });
     img.addEventListener('error', () =>
-      message('could not load this image', 'the link may have expired. reload the page on the site, then try again.'));
+      message(t('v.img_fail'), t('v.expired')));
     img.addEventListener('load', () => markZoomable(img));
     img.addEventListener('click', (e) => toggleZoom(img, e));
     $('#stage').replaceChildren(img);
@@ -48,22 +48,22 @@ function renderStage(cur) {
     }, { once: false });
     $('#stage').replaceChildren(el('div', { class: 'yt' },
       img,
-      el('a', { class: 'button', href: cur.url, target: '_blank', rel: 'noreferrer' }, 'watch on the site ↗'),
-      el('div', { class: 'msg' }, 'downloads with yt-dlp in the quality picked in the popup.')));
+      el('a', { class: 'button', href: cur.url, target: '_blank', rel: 'noreferrer' }, t('v.watch')),
+      el('div', { class: 'msg' }, t('v.yt_note'))));
     return;
   }
   if (cur.kind === 'dash') {
-    message('dash streams can’t be previewed or downloaded here', 'use “copy url” with yt-dlp or ffmpeg.');
+    message(t('v.dash_title'), t('v.dash_text'));
     return;
   }
   if (cur.drm) {
-    message('this stream is drm-protected', 'it can’t be played or downloaded outside the site.');
+    message(t('v.drm_title'), t('v.drm_text'));
     return;
   }
   const v = el('video', { src: cur.url, controls: true, autoplay: true, playsInline: true, poster: cur.thumb || '' });
   v.addEventListener('error', () => {
-    if (cur.kind === 'hls') message('the browser can’t preview this hls stream', 'you can still download it with the download button.');
-    else message('could not play this video', 'the link may have expired. reload the page on the site, then try again.');
+    if (cur.kind === 'hls') message(t('v.hls_title'), t('v.hls_text'));
+    else message(t('v.play_fail'), t('v.expired'));
   });
   $('#stage').replaceChildren(v);
 }
@@ -122,16 +122,16 @@ function renderInfo(cur) {
   const blocked = blockedReason(cur);
   dl.disabled = !!blocked;
   dl.className = 'primary';
-  dl.textContent = blocked || (cur.kind === 'hls' ? 'download…' : 'download');
+  dl.textContent = blocked || (cur.kind === 'hls' ? t('act.download_stream') : t('act.download'));
 }
 
 function renderStrip() {
   const strip = $('#strip');
   strip.replaceChildren(...group.map((i, n) => {
-    const t = thumbFor(i, 'tile' + (n === idx ? ' active' : '') + (i.onScreen ? ' on-screen' : ''));
-    t.title = describe(i).title;
-    t.addEventListener('click', () => go(n));
-    return t;
+    const tile = thumbFor(i, 'tile' + (n === idx ? ' active' : '') + (i.onScreen ? ' on-screen' : ''));
+    tile.title = describe(i).title;
+    tile.addEventListener('click', () => go(n));
+    return tile;
   }));
   // Only scroll when the current item changes, so manual strip scrolling isn't undone by refreshes.
   const active = strip.children[idx];
@@ -145,11 +145,11 @@ function show() {
     group = [];
     $('#strip').replaceChildren();
     $('#counter').textContent = '';
-    $('#title').textContent = 'nothing to show';
+    $('#title').textContent = t('v.nothing');
     $('#sub').textContent = '';
     $('#download').disabled = true;
     shownKey = null;
-    message('this item is no longer in the list', 'the page was probably reloaded or closed. open the popup on that tab again.');
+    message(t('v.gone_title'), t('v.gone_text'));
     return;
   }
   group = items.filter((i) => isVideo(i) === isVideo(cur));
@@ -176,16 +176,17 @@ async function download() {
   if (group[idx] !== cur) return; // moved on meanwhile
   b.disabled = false;
   if (r && r.error) {
-    b.textContent = 'failed';
+    b.textContent = t('act.failed');
     b.className = 'fail';
-    b.title = r.error;
+    b.title = tErr(r.error);
   } else {
-    b.textContent = r && r.opened ? 'opened ↗' : r && r.job ? 'started ✓' : 'saved ✓';
+    b.textContent = r && r.opened ? t('act.opened') : r && r.job ? t('act.started') : t('act.saved');
     b.className = 'done';
   }
 }
 
 async function main() {
+  await I18N.init();
   readHash();
   $('#prev').addEventListener('click', () => go(idx - 1));
   $('#next').addEventListener('click', () => go(idx + 1));
@@ -193,8 +194,8 @@ async function main() {
   $('#copy').addEventListener('click', async () => {
     if (!group[idx]) return;
     await navigator.clipboard.writeText(group[idx].url);
-    $('#copy').textContent = 'copied ✓';
-    setTimeout(() => ($('#copy').textContent = 'copy url'), 1200);
+    $('#copy').textContent = t('act.copied');
+    setTimeout(() => ($('#copy').textContent = t('act.copy_url')), 1200);
   });
 
   // Arrow keys switch items (instead of seeking), space plays/pauses, D downloads.

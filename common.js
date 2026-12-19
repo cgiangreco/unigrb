@@ -49,8 +49,8 @@ function describe(i) {
   let title;
   let sub;
   if (i.source === 'instagram' || i.source === 'threads') {
-    title = (i.user ? '@' + i.user : 'unknown account') + (i.count ? `  ·  ${i.index}/${i.count}` : '');
-    const date = i.takenAt ? new Date(i.takenAt * 1000).toLocaleDateString() : '';
+    title = (i.user ? '@' + i.user : t('item.unknown_account')) + (i.count ? `  ·  ${i.index}/${i.count}` : '');
+    const date = i.takenAt ? new Date(i.takenAt * 1000).toLocaleDateString(I18N.lang) : '';
     sub = [date, i.caption || i.code].filter(Boolean).join(' · ');
   } else if (i.kind === 'ytdlp') {
     title = i.title || i.pageTitle || i.url;
@@ -65,13 +65,13 @@ function describe(i) {
   if (i.quality) meta.push(i.quality);
   if (i.duration) meta.push(fmtDur(i.duration));
   if (i.size) meta.push(fmtSize(i.size));
-  if (i.variants) meta.push(`${i.variants} qualities`);
+  if (i.variants) meta.push(t('item.qualities', { n: i.variants }));
   return { title, sub, meta: meta.join(' · ') };
 }
 
 function kindLabel(i) {
   if (i.kind === 'hls') return 'HLS';
-  if (i.kind === 'dash') return 'DASH';
+  if (i.kind === 'dash') return 'dash';
   if (i.kind === 'image') return 'IMG';
   if (i.kind === 'ytdlp') return 'yt-dlp';
   return (/\.([a-z0-9]{2,4})(?:[?#]|$)/i.exec(i.url) || [])[1] || 'video';
@@ -91,7 +91,75 @@ function thumbFor(i, cls = 'thumb') {
 
 // Why an item can't be downloaded, or null.
 function blockedReason(i) {
-  if (i.drm) return 'DRM';
-  if (i.kind === 'dash') return 'DASH';
+  if (i.drm) return 'drm';
+  if (i.kind === 'dash') return 'dash';
   return null;
+}
+
+// ---------- outline icons (paths adapted from Lucide, ISC license) ----------
+
+const ICONS = {
+  folder: ['M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'],
+  refresh: ['M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8', 'M21 3v5h-5'],
+  x: ['M18 6 6 18', 'm6 6 12 12'],
+  copy: [{ tag: 'rect', width: 14, height: 14, x: 8, y: 8, rx: 2, ry: 2 }, 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'],
+  check: ['M20 6 9 17l-5-5'],
+  settings: [
+    'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z',
+    { tag: 'circle', cx: 12, cy: 12, r: 3 },
+  ],
+  external: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
+};
+
+function icon(name, size = 16) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  const attrs = {
+    viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor',
+    'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'icon',
+  };
+  for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v);
+  for (const part of ICONS[name] || []) {
+    const shape = typeof part === 'string' ? { tag: 'path', d: part } : part;
+    const e = document.createElementNS(NS, shape.tag);
+    for (const [k, v] of Object.entries(shape)) if (k !== 'tag') e.setAttribute(k, v);
+    svg.append(e);
+  }
+  return svg;
+}
+
+// A small square button with just an icon and a tooltip.
+function iconButton(name, title, onclick, cls = '') {
+  const b = el('button', { class: ('icon-btn ' + cls).trim(), title, onclick });
+  b.setAttribute('aria-label', title);
+  b.append(icon(name));
+  return b;
+}
+
+// Open a finished download. Must run straight from a click (browsers require a
+// user gesture for downloads.open), so nothing is awaited before the call.
+// Returns a promise that resolves to true, or false when the file is gone.
+function openHistoryEntry(h) {
+  if (h.downloadId != null && chrome.downloads && chrome.downloads.open) {
+    let p;
+    try {
+      p = chrome.downloads.open(h.downloadId);
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+    return Promise.resolve(p).then(() => true, () => false);
+  }
+  return chrome.runtime.sendMessage({ type: 'openFile', hist: h.id }).then((r) => !(r && r.error), () => false);
+}
+
+function showHistoryEntry(h) {
+  if (h.downloadId != null && chrome.downloads && chrome.downloads.show) {
+    try {
+      chrome.downloads.show(h.downloadId);
+      return;
+    } catch {
+      /* fall through to the helper */
+    }
+  }
+  chrome.runtime.sendMessage({ type: 'revealFile', hist: h.id }).catch(() => {});
 }

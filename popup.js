@@ -2,93 +2,134 @@ const $ = (s) => document.querySelector(s);
 let tabId = null;
 let items = [];
 let filter = 'video';
-const status = new Map(); // key -> { text, cls, title }
-const QUALITY_LABELS = {
-  best: 'best', 2160: '4k', 1440: '1440p', 1080: '1080p', 720: '720p', 480: '480p', 360: '360p', mp3: 'mp3', m4a: 'm4a',
-};
+// Short-lived per-item states the history doesn't cover yet: key -> { text, cls, title }
+// cls: 'busy' (request in flight), 'fail' (start failed), 'opened' (stream tab opened), 'missing' (file gone)
+const status = new Map();
+const QUALITIES = ['best', '2160', '1440', '1080', '720', '480', '360', 'mp3', 'm4a'];
 let ytQuality = 'best';
+
+function qualityLabel(q) {
+  return q === 'best' ? t('q.best') : q === '2160' ? '4k' : /^\d+$/.test(q) ? q + 'p' : q;
+}
 
 function send(msg) {
   return chrome.runtime.sendMessage({ tabId, ...msg });
 }
 
-function buttonFor(i) {
-  const st = status.get(i.key);
-  let label = 'download';
-  let disabled = false;
-  let tip = i.filename;
-  if (i.kind === 'hls') {
-    label = 'download…';
-    tip = 'opens a tab that fetches and joins the stream segments';
-  }
-  if (i.kind === 'dash') {
-    label = 'dash';
-    disabled = true;
-    tip = 'dash streams are not supported; copy the url for yt-dlp / ffmpeg';
-  }
-  if (i.drm) {
-    label = 'drm';
-    disabled = true;
-    tip = 'this stream is encrypted with drm and cannot be downloaded';
-  }
-  const b = el('button', {
-    class: 'dl' + (st ? ' ' + st.cls : ''),
-    textContent: st ? st.text : label,
-    title: st && st.title ? st.title : tip,
-    disabled: disabled || (st && st.cls === 'busy'),
-    onclick: () => downloadOne(i),
-  });
-  return b;
+function setStatus(text) {
+  $('#status').textContent = text;
 }
 
-// yt-dlp items: quality picker + Download, or live progress of the running job.
-function ytdlpActions(i) {
-  const j = i.job;
-  if (j && j.status === 'running') {
-    const pct = typeof j.percent === 'number' ? Math.floor(j.percent) + '%' : '';
-    const text = j.stage === 'processing' ? 'merging…' : j.stage === 'downloading' ? pct : 'starting…';
-    return [
-      el('span', { class: 'prog', title: [j.speed, j.eta && 'ETA ' + j.eta].filter(Boolean).join(' · ') || j.stage },
-        el('span', { class: 'prog-fill', style: `width:${j.percent || 0}%` }), el('span', { class: 'prog-text' }, text)),
-      el('button', { textContent: '✕', title: 'cancel', onclick: () => send({ type: 'cancelJob', job: j.id }) }),
-    ];
-  }
-  const select = el('select', { class: 'quality', title: 'quality' },
-    Object.entries(QUALITY_LABELS).map(([v, l]) => el('option', { value: v, textContent: l, selected: v === ytQuality })));
+// ---------- actions per item ----------
+
+function qualitySelect() {
+  const select = el('select', { class: 'quality', title: t('q.label') },
+    QUALITIES.map((v) => el('option', { value: v, textContent: qualityLabel(v), selected: v === ytQuality })));
   select.addEventListener('change', () => {
     ytQuality = select.value;
     chrome.storage.local.set({ ytQuality });
   });
   select.addEventListener('blur', () => render());
-  let label = 'download';
+  return select;
+}
+
+async function start(i, select) {
+  status.set(i.key, { text: '…', cls: 'busy' });
+  render();
+  const r = await send({ type: 'download', key: i.key, quality: select ? select.value : undefined })
+    .catch((e) => ({ error: String(e) }));
+  if (r && r.error) status.set(i.key, { text: t('act.failed'), cls: 'fail', title: tErr(r.error) });
+  else if (r && r.opened) status.set(i.key, { text: t('act.opened'), cls: 'opened' });
+  else status.delete(i.key); // the history entry takes over from here
+  render();
+}
+
+// "saved ✓" opens the file. Called straight from the click (user gesture).
+function openSaved(i, h) {
+  openHistoryEntry(h).then((ok) => {
+    if (!ok) {
+      status.set(i.key, { cls: 'missing' });
+      render();
+    }
+  });
+}
+
+function actionsFor(i) {
+  const out = [];
+  const h = i.hist;
+  const j = i.job;
+  const st = status.get(i.key);
+  const isYt = i.kind === 'ytdlp';
+
+  // yt-dlp job in progress: progress bar + cancel.
+  if (isYt && j && j.status === 'running') {
+    const pct = typeof j.percent === 'number' ? Math.floor(j.percent) + '%' : '';
+    const text = j.stage === 'processing' ? t('act.merging') : j.stage === 'downloading' ? pct : t('act.starting');
+    out.push(
+      el('span', { class: 'prog', title: [j.speed, j.eta && 'eta ' + j.eta].filter(Boolean).join(' · ') },
+        el('span', { class: 'prog-fill', style: `width:${j.percent || 0}%` }), el('span', { class: 'prog-text' }, text)),
+      iconButton('x', t('act.cancel'), () => send({ type: 'cancelJob', job: j.id })),
+    );
+    return out;
+  }
+
+  const select = isYt ? qualitySelect() : null;
+  if (select) out.push(select);
+
+  const blocked = blockedReason(i);
+  if (blocked) {
+    out.push(el('button', { class: 'dl', textContent: blocked, disabled: true, title: blocked === 'drm' ? t('tip.drm') : t('tip.dash') }));
+    return out;
+  }
+
+  const again = () => iconButton('refresh',
+    isYt ? t('act.redownload_q', { q: qualityLabel(select.value) }) : t('act.redownload'),
+    () => start(i, select));
+
+  // Browser download still being written to disk.
+  if (h && h.status === 'running' && h.method === 'browser' && (!st || st.cls !== 'busy')) {
+    out.push(el('button', { class: 'dl', textContent: t('act.saving'), disabled: true }));
+    return out;
+  }
+
+  // Saved: the button opens the file; folder + download-again next to it.
+  if (h && h.status === 'complete' && (!st || st.cls === 'opened')) {
+    out.push(
+      el('button', { class: 'dl done', textContent: t('act.saved'), title: t('act.open'), onclick: () => openSaved(i, h) }),
+      iconButton('folder', t('act.show_folder'), () => showHistoryEntry(h)),
+      again(),
+    );
+    return out;
+  }
+
+  if (st && st.cls === 'missing') {
+    out.push(
+      el('button', { class: 'dl fail', textContent: t('act.file_missing'), title: t('act.file_missing_tip'), onclick: () => start(i, select) }),
+      again(),
+    );
+    return out;
+  }
+
+  // Not downloaded yet (or failed): the download button.
+  let label = i.kind === 'hls' ? t('act.download_stream') : t('act.download');
+  let tip = i.kind === 'hls' ? t('tip.hls') : isYt ? t('tip.ytdlp', { folder: i.source === 'youtube' ? 'YouTube' : 'yt-dlp' }) : i.filename;
   let cls = 'dl';
-  let tip = 'download with yt-dlp into downloads/' + (i.source === 'youtube' ? 'YouTube' : 'yt-dlp');
-  if (j && j.status === 'done') {
-    label = 'saved ✓';
-    cls += ' done';
-    tip = (j.file || '') + '\nclick to download again';
-  } else if (j && (j.status === 'error' || j.status === 'unknown')) {
-    label = j.status === 'error' ? 'retry' : 'download';
-    cls += j.status === 'error' ? ' fail' : '';
-    tip = j.error || j.stage || '';
-  } else if (j && j.status === 'cancelled') {
-    label = 'download';
+  if (st) {
+    label = st.text || label;
+    cls += ' ' + st.cls;
+    if (st.title) tip = st.title;
+  } else if (h && (h.status === 'error' || h.status === 'cancelled')) {
+    label = h.status === 'error' ? t('act.retry') : label;
+    cls += h.status === 'error' ? ' fail' : '';
+    tip = h.error ? tErr(h.error) : tip;
+  } else if (isYt && j && j.status === 'unknown') {
+    tip = tErr(j.stage);
   }
-  const out = [
-    select,
-    el('button', {
-      class: cls, textContent: label, title: tip,
-      onclick: async () => {
-        const r = await send({ type: 'download', key: i.key, quality: select.value }).catch((e) => ({ error: String(e) }));
-        if (r && r.error) $('#status').textContent = r.error;
-      },
-    }),
-  ];
-  if (j && j.status === 'done') {
-    out.push(el('button', { textContent: '📂', title: 'show in folder', onclick: () => send({ type: 'reveal', job: j.id }) }));
-  }
+  out.push(el('button', { class: cls, textContent: label, title: tip, disabled: !!(st && st.cls === 'busy'), onclick: () => start(i, select) }));
   return out;
 }
+
+// ---------- list ----------
 
 function render() {
   // Don't rebuild the list under an open quality dropdown; it re-renders on blur.
@@ -99,47 +140,52 @@ function render() {
   $('#tab-image .n').textContent = images.length;
   $('#tab-image').hidden = images.length === 0;
   if (!images.length && filter === 'image') filter = 'video';
-  for (const t of document.querySelectorAll('.tab')) t.classList.toggle('active', t.dataset.filter === filter);
+  for (const tb of document.querySelectorAll('.tab')) tb.classList.toggle('active', tb.dataset.filter === filter);
 
   const shown = filter === 'video' ? videos : images;
   const direct = shown.filter((i) => i.kind === 'video' || i.kind === 'image');
   $('#all').disabled = direct.length === 0;
-  $('#all').textContent = direct.length ? `download all (${direct.length})` : 'download all';
+  $('#all').textContent = direct.length ? t('popup.download_all_n', { n: direct.length }) : t('popup.download_all');
   $('#empty').hidden = items.length !== 0;
 
-  const list = $('#list');
-  list.replaceChildren(
+  $('#list').replaceChildren(
     ...shown.map((i) => {
       const d = describe(i);
       const thumb = thumbFor(i);
       thumb.classList.add('clickable');
-      thumb.title = 'preview';
+      thumb.title = t('act.preview');
       thumb.append(el('span', { class: 'play' }, i.kind === 'image' ? '⤢' : '▶'));
       thumb.addEventListener('click', () => openViewer(i));
       return el('li', { class: 'item' + (i.onScreen ? ' on-screen' : '') },
         thumb,
         el('div', { class: 'info' },
           el('div', { class: 'title clickable', title: d.title, onclick: () => openViewer(i) },
-            i.onScreen ? el('span', { class: 'dot', title: 'on screen now' }) : null, d.title),
+            i.onScreen ? el('span', { class: 'dot', title: t('item.on_screen') }) : null, d.title),
           d.sub ? el('div', { class: 'sub', title: d.sub }, d.sub) : null,
           el('div', { class: 'meta' },
             el('span', { class: 'badge' }, i.source === 'network' ? kindLabel(i) : i.source || 'page'),
             d.meta),
         ),
         el('div', { class: 'actions' },
-          i.kind === 'ytdlp' ? ytdlpActions(i) : buttonFor(i),
-          el('button', {
-            class: 'copy', textContent: '⧉', title: 'copy url',
-            onclick: async (e) => {
-              await navigator.clipboard.writeText(i.url);
-              e.target.textContent = '✓';
-              setTimeout(() => (e.target.textContent = '⧉'), 1000);
-            },
-          }),
+          actionsFor(i),
+          copyButton(i),
         ),
       );
     }),
   );
+}
+
+function copyButton(i) {
+  const b = iconButton('copy', t('act.copy_url'), async () => {
+    await navigator.clipboard.writeText(i.url);
+    b.replaceChildren(icon('check'));
+    b.classList.add('ok');
+    setTimeout(() => {
+      b.replaceChildren(icon('copy'));
+      b.classList.remove('ok');
+    }, 1000);
+  });
+  return b;
 }
 
 // Open the preview tab, or reuse the one that is already open.
@@ -161,28 +207,27 @@ async function openViewer(i) {
   window.close();
 }
 
-async function downloadOne(i) {
-  status.set(i.key, { text: '…', cls: 'busy' });
-  render();
-  const r = await send({ type: 'download', key: i.key }).catch((e) => ({ error: String(e) }));
-  if (r && r.error) status.set(i.key, { text: 'failed', cls: 'fail', title: r.error });
-  else status.set(i.key, { text: r && r.opened ? 'opened ↗' : 'saved ✓', cls: 'done' });
-  render();
-}
-
 async function load() {
   const r = await send({ type: 'list' }).catch(() => null);
   items = (r && r.items) || [];
   render();
 }
 
+// ---------- setup ----------
+
 async function main() {
+  await I18N.init();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab ? tab.id : -1;
 
-  for (const t of document.querySelectorAll('.tab')) {
-    t.addEventListener('click', () => {
-      filter = t.dataset.filter;
+  $('#settings-slot').replaceWith(iconButton('settings', t('app.settings'), () => {
+    chrome.runtime.openOptionsPage();
+    window.close();
+  }, 'ghost'));
+
+  for (const tb of document.querySelectorAll('.tab')) {
+    tb.addEventListener('click', () => {
+      filter = tb.dataset.filter;
       render();
     });
   }
@@ -197,19 +242,20 @@ async function main() {
     const want = items.filter((i) => (filter === 'video' ? isVideo(i) : !isVideo(i)))
       .filter((i) => i.kind === 'video' || i.kind === 'image');
     $('#all').disabled = true;
-    $('#status').textContent = `starting ${want.length} downloads…`;
+    setStatus(t('popup.starting_n', { n: want.length }));
     const r = await send({ type: 'downloadMany', keys: want.map((i) => i.key) }).catch((e) => ({ error: String(e) }));
-    if (r.error) $('#status').textContent = 'error: ' + r.error;
-    else {
-      for (const i of want) status.set(i.key, { text: 'saved ✓', cls: 'done' });
-      $('#status').textContent = `started ${r.started} downloads` + (r.errors.length ? `, ${r.errors.length} failed (${r.errors[0]})` : '.');
-    }
+    if (r.error) setStatus(t('popup.error', { err: tErr(r.error) }));
+    else if (r.errors.length) setStatus(t('popup.failed_n', { n: r.started, f: r.errors.length, err: tErr(r.errors[0]) }));
+    else setStatus(t('popup.started_n', { n: r.started }));
     render();
   });
 
-  // Live updates while the popup is open.
+  // Live updates while the popup is open: found items, yt-dlp progress, finished downloads.
   chrome.storage.session.onChanged.addListener((changes) => {
     if (changes['tab:' + tabId] || changes.jobs) load();
+  });
+  chrome.storage.local.onChanged.addListener((changes) => {
+    if (changes.history) load();
   });
   ytQuality = (await chrome.storage.local.get('ytQuality')).ytQuality || 'best';
 
@@ -222,7 +268,7 @@ async function main() {
       chrome.permissions.request(ALL).then((ok) => {
         if (ok) {
           $('#perm').hidden = true;
-          $('#status').textContent = 'thanks! reload the page you want to grab from.';
+          setStatus(t('popup.perm_ok'));
         }
       });
     });
@@ -230,17 +276,15 @@ async function main() {
 
   $('#page').addEventListener('click', async () => {
     $('#page').disabled = true;
-    $('#status').textContent = 'sending this page to yt-dlp…';
+    setStatus(t('popup.sending'));
     const r = await send({ type: 'ytdlpPage', quality: ytQuality }).catch((e) => ({ error: String(e) }));
-    $('#status').textContent = r && r.error ? r.error : 'downloading with yt-dlp, progress shows in the list.';
+    setStatus(r && r.error ? tErr(r.error) : t('popup.sent'));
     $('#page').disabled = false;
     filter = 'video';
     load();
   });
 
-  if (tab && /instagram\.com|threads\.(net|com)/.test(tab.url || '')) {
-    $('#status').textContent = 'instagram links expire after a while, so download soon after they show up. reload the page if a download fails.';
-  }
+  if (tab && /instagram\.com|threads\.(net|com)/.test(tab.url || '')) setStatus(t('popup.ig_tip'));
   load();
 }
 

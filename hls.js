@@ -143,7 +143,7 @@ function parseRange(spec, uri, lastEnd) {
 
 function parseMedia(text, base) {
   if (/#EXT-X-KEY:[^\n]*(METHOD=SAMPLE-AES|KEYFORMAT="(?!identity")[^"]+")/i.test(text)) {
-    throw new Error('this stream is drm-protected (sample-aes / widevine / fairplay) and can’t be downloaded.');
+    throw new Error(t('h.drm'));
   }
   const lines = text.split(/\r?\n/);
   const segs = [];
@@ -162,7 +162,7 @@ function parseMedia(text, base) {
       const a = attrs(l.slice(11));
       if (a.METHOD === 'NONE') key = null;
       else if (a.METHOD === 'AES-128') key = { uri: new URL(a.URI, base).href, iv: a.IV ? hexIv(a.IV) : null };
-      else throw new Error(`unsupported encryption: ${a.METHOD}`);
+      else throw new Error(t('h.enc', { m: a.METHOD }));
     } else if (l.startsWith('#EXT-X-MAP:')) {
       const a = attrs(l.slice(11));
       const uri = new URL(a.URI, base).href;
@@ -199,10 +199,10 @@ async function decrypt(data, seg, keys) {
 
 // Download one media playlist into a Blob.
 async function grab(url, label, isAudio) {
-  setStatus(`${label}: loading playlist…`);
+  setStatus(t('h.loading_l', { label }));
   const pl = parseMedia(await get(url, { text: true }), url);
-  if (!pl.segs.length) throw new Error('the playlist has no segments.');
-  if (pl.live) log(`${label}: this looks like a live stream; only the segments listed right now are saved.`);
+  if (!pl.segs.length) throw new Error(t('h.no_segments'));
+  if (pl.live) log(t('h.live', { label }));
 
   const n = pl.segs.length;
   const out = new Array(n);
@@ -223,7 +223,7 @@ async function grab(url, label, isAudio) {
       const pct = Math.round((done / n) * 100);
       $('#bar').style.width = pct + '%';
       document.title = `${pct}% – ${label}`;
-      setStatus(`${label}: ${done} / ${n} segments · ${mb(bytes)}`);
+      setStatus(t('h.progress', { label, done, n, size: mb(bytes) }));
     }
   }
   await Promise.all(Array.from({ length: Math.min(6, n) }, worker));
@@ -268,7 +268,7 @@ function save(blob, filename) {
           chrome.downloads.onChanged.removeListener(onChanged);
           URL.revokeObjectURL(url);
           if (d.state.current === 'complete') resolve(id);
-          else reject(new Error('saving the file was interrupted'));
+          else reject(new Error(t('h.interrupted')));
         }
       };
       chrome.downloads.onChanged.addListener(onChanged);
@@ -279,33 +279,54 @@ function save(blob, filename) {
   });
 }
 
+// Add the saved file to the download history (so the popup shows "saved ✓" and can open it).
+async function remember(downloadId, part) {
+  try {
+    const [d] = await chrome.downloads.search({ id: downloadId });
+    const meta = job.meta || { url: job.url, title: (job.filename || 'stream').split('/').pop() };
+    await chrome.runtime.sendMessage({
+      type: 'histAdd',
+      entry: {
+        ...meta,
+        key: part ? meta.key + '#' + part : meta.key,
+        title: part ? `${meta.title} (${t('h.audio')})` : meta.title,
+        downloadId, file: d ? d.filename : '', status: 'complete',
+      },
+    });
+  } catch (e) {
+    console.warn('unigrb: could not record download', e);
+  }
+}
+
 async function run(videoUrl, audioUrl) {
   busy = true;
   $('#start').hidden = true;
   $('#variant').disabled = true;
   try {
     const name = job.filename || 'stream';
-    const v = await grab(videoUrl, audioUrl ? 'video' : 'stream', false);
-    setStatus(`saving ${mb(v.blob.size)}…`);
-    await save(v.blob, `${name}.${v.ext}`);
-    log(`saved ${name}.${v.ext} (${mb(v.blob.size)})`, 'ok');
+    const v = await grab(videoUrl, audioUrl ? t('h.video') : t('h.stream'), false);
+    setStatus(t('h.saving', { size: mb(v.blob.size) }));
+    const vid = await save(v.blob, `${name}.${v.ext}`);
+    await remember(vid, null);
+    log(t('h.saved', { file: `${name}.${v.ext}`, size: mb(v.blob.size) }), 'ok');
     if (audioUrl) {
       $('#bar').style.width = '0';
-      const a = await grab(audioUrl, 'audio', true);
-      await save(a.blob, `${name}.audio.${a.ext}`);
-      log(`saved ${name}.audio.${a.ext}. this stream keeps audio separate, merge with:`, 'ok');
+      const a = await grab(audioUrl, t('h.audio'), true);
+      const aid = await save(a.blob, `${name}.audio.${a.ext}`);
+      await remember(aid, 'audio');
+      log(t('h.audio_sep', { file: `${name}.audio.${a.ext}` }), 'ok');
       log(`ffmpeg -i "${name.split('/').pop()}.${v.ext}" -i "${name.split('/').pop()}.audio.${a.ext}" -c copy merged.mp4`);
     }
-    if (v.ext === 'ts') log('tip: .ts files play in vlc/mpv. to get an .mp4: ffmpeg -i file.ts -c copy file.mp4');
+    if (v.ext === 'ts') log(t('h.ts_tip'));
     $('#bar').style.width = '100%';
-    document.title = 'done – unigrb';
-    setStatus('done. you can close this tab.', 'ok');
-    $('#cancel').textContent = 'close';
+    document.title = `${t('h.tab_done')} – unigrb`;
+    setStatus(t('h.done'), 'ok');
+    $('#cancel').textContent = t('h.close');
   } catch (e) {
-    if (ctrl.signal.aborted) setStatus('cancelled.');
-    else setStatus('failed: ' + ((e && e.message) || e), 'err');
-    document.title = 'failed – unigrb';
-    $('#cancel').textContent = 'close';
+    if (ctrl.signal.aborted) setStatus(t('h.cancelled'));
+    else setStatus(t('h.failed', { err: (e && e.message) || e }), 'err');
+    document.title = `${t('h.tab_failed')} – unigrb`;
+    $('#cancel').textContent = t('h.close');
   } finally {
     busy = false;
     removeRule();
@@ -313,8 +334,9 @@ async function run(videoUrl, audioUrl) {
 }
 
 async function main() {
+  await I18N.init();
   if (!job.url) {
-    setStatus('no stream given.', 'err');
+    setStatus(t('h.no_stream'), 'err');
     return;
   }
   $('#name').textContent = (job.filename || 'stream').split('/').pop();
@@ -329,11 +351,11 @@ async function main() {
   try {
     text = await get(job.url, { text: true });
   } catch (e) {
-    setStatus('could not load the playlist: ' + e.message, 'err');
+    setStatus(t('h.load_fail', { err: e.message }), 'err');
     return;
   }
   if (!text.includes('#EXTM3U')) {
-    setStatus('that url is not an hls playlist.', 'err');
+    setStatus(t('h.not_hls'), 'err');
     return;
   }
 
@@ -344,7 +366,7 @@ async function main() {
 
   const { variants, audio } = parseMaster(text, job.url);
   if (!variants.length) {
-    setStatus('no playable variants in this playlist.', 'err');
+    setStatus(t('h.no_variants'), 'err');
     return;
   }
   variants.sort((a, b) => b.bw - a.bw);
@@ -353,12 +375,12 @@ async function main() {
     const h = v.res.split('x')[1];
     const opt = document.createElement('option');
     opt.value = i;
-    opt.textContent = [h ? h + 'p' : v.res || 'unknown', v.bw ? (v.bw / 1e6).toFixed(2) + ' Mbit/s' : ''].filter(Boolean).join(' · ');
+    opt.textContent = [h ? h + 'p' : v.res || t('h.unknown'), v.bw ? (v.bw / 1e6).toFixed(2) + ' Mbit/s' : ''].filter(Boolean).join(' · ');
     sel.append(opt);
   }
   $('#pick').hidden = false;
   $('#start').hidden = false;
-  setStatus('pick a quality and press download.');
+  setStatus(t('h.pick'));
   $('#start').addEventListener('click', () => {
     const v = variants[Number(sel.value)];
     let audioUrl = null;

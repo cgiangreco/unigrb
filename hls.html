@@ -37,21 +37,22 @@
   <div class="wrap">
     <div class="brand"><img src="icons/icon48.png" alt=""><h1>unigrb</h1></div>
     <div class="card">
-      <h2 id="name">stream download</h2>
+      <h2 id="name" data-i18n="h.title">stream download</h2>
       <div class="src" id="src"></div>
       <div id="pick" hidden>
-        <label for="variant">quality</label>
+        <label for="variant" data-i18n="q.label">quality</label>
         <select id="variant"></select>
       </div>
       <div class="bar"><div id="bar"></div></div>
-      <div id="status">loading playlist…</div>
+      <div id="status" data-i18n="h.loading">loading playlist…</div>
       <div class="buttons">
-        <button id="start" class="primary" hidden>download</button>
-        <button id="cancel">cancel</button>
+        <button id="start" class="primary" hidden data-i18n="act.download">download</button>
+        <button id="cancel" data-i18n="act.cancel">cancel</button>
       </div>
       <div id="log"></div>
     </div>
   </div>
+  <script src="i18n.js"></script>
   <script src="hls.js"></script>
 </body>
 </html>

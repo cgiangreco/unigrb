@@ -35,7 +35,7 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  width: 460px;
+  width: 500px;
   max-height: 590px;
   background: var(--bg);
   color: var(--fg);
@@ -240,3 +240,22 @@ footer:empty { display: none; }
 }
 #perm[hidden] { display: none; }
 #perm span { flex: 1; }
+
+/* icon buttons (folder, download again, copy, cancel, settings) */
+.icon { display: block; }
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  color: var(--muted);
+}
+.actions .icon-btn { padding: 0; }
+.icon-btn:hover:not(:disabled) { color: var(--accent-strong); }
+@media (prefers-color-scheme: dark) { .icon-btn:hover:not(:disabled) { color: #d8ccff; } }
+.icon-btn.ghost { background: transparent; border-color: transparent; }
+.icon-btn.ghost:hover:not(:disabled) { background: var(--hover); }
+.icon-btn.ok { color: var(--ok); }
+.actions .dl.done { cursor: pointer; }
+.actions .dl.done:hover { border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }

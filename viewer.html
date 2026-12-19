@@ -16,17 +16,18 @@
       <div class="sub" id="sub"></div>
     </div>
     <div class="actions">
-      <button id="download" class="primary" title="download (d)">download</button>
-      <a id="open" class="button" target="_blank" rel="noreferrer" title="open the file itself in a new tab">open file ↗</a>
-      <button id="copy" title="copy url">copy url</button>
+      <button id="download" class="primary" data-i18n="act.download" data-i18n-title="v.download_tip">download</button>
+      <a id="open" class="button" target="_blank" rel="noreferrer" data-i18n="v.open_file" data-i18n-title="v.open_file_tip">open file ↗</a>
+      <button id="copy" data-i18n="act.copy_url" data-i18n-title="act.copy_url">copy url</button>
     </div>
   </header>
   <main>
-    <button class="nav prev" id="prev" title="previous (←)">‹</button>
+    <button class="nav prev" id="prev" data-i18n-title="v.prev">‹</button>
     <div id="stage"></div>
-    <button class="nav next" id="next" title="next (→)">›</button>
+    <button class="nav next" id="next" data-i18n-title="v.next">›</button>
   </main>
   <nav id="strip"></nav>
+  <script src="i18n.js"></script>
   <script src="common.js"></script>
   <script src="viewer.js"></script>
 </body>

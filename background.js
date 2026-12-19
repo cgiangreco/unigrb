@@ -390,21 +390,76 @@ function baseNameFor(item) {
 
 async function download(item, opts = {}) {
   if (item.kind === 'ytdlp') return startYtdlp(item, opts.quality, opts.tabId);
-  if (item.kind === 'dash') throw new Error('dash (.mpd) streams are not supported');
-  if (item.drm) throw new Error('this stream is drm-protected');
+  if (item.kind === 'dash') throw new Error('err.dash');
+  if (item.drm) throw new Error('err.drm');
   if (item.kind === 'hls') {
-    const job = { url: item.url, filename: baseNameFor(item), referer: item.pageUrl || '' };
+    // The stream page records the finished file in the history itself.
+    const job = { url: item.url, filename: baseNameFor(item), referer: item.pageUrl || '', meta: histMeta(item) };
     await chrome.tabs.create({ url: chrome.runtime.getURL('hls.html') + '#' + encodeURIComponent(JSON.stringify(job)) });
     return { opened: true };
   }
   const filename = baseNameFor(item) + '.' + extFor(item);
+  let id;
   try {
-    return { id: await chrome.downloads.download({ url: item.url, filename, conflictAction: 'uniquify' }) };
+    id = await chrome.downloads.download({ url: item.url, filename, conflictAction: 'uniquify' });
   } catch (e) {
     if (!/filename/i.test(String(e && e.message))) throw e;
-    return { id: await chrome.downloads.download({ url: item.url, conflictAction: 'uniquify' }) };
+    id = await chrome.downloads.download({ url: item.url, conflictAction: 'uniquify' });
   }
+  await histAdd({ ...histMeta(item), method: 'browser', downloadId: id, file: filename, status: 'running' });
+  return { id };
 }
+
+// ---------- download history (chrome.storage.local.history, newest first) ----------
+
+const HISTORY_MAX = 500;
+let histQueue = Promise.resolve();
+
+// What a history entry remembers about the item it came from.
+function histMeta(item) {
+  const m = { key: item.key, url: item.url, kind: item.kind, source: item.source };
+  for (const f of ['title', 'pageTitle', 'pageUrl', 'thumb', 'user', 'code', 'index', 'count', 'width', 'height']) {
+    if (item[f] != null) m[f] = item[f];
+  }
+  if (!m.title) m.title = item.pageTitle || lastSeg(item.url);
+  return m;
+}
+
+// All history writes go through one queue so concurrent updates don't clobber each other.
+function histMutate(fn) {
+  histQueue = histQueue.then(async () => {
+    const { history = [] } = await chrome.storage.local.get('history');
+    const next = fn(history);
+    await chrome.storage.local.set({ history: (next || history).slice(0, HISTORY_MAX) });
+  }).catch((e) => console.warn('unigrb: history', e));
+  return histQueue;
+}
+
+function histAdd(entry) {
+  const e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(), ...entry };
+  return histMutate((h) => [e, ...h]).then(() => e);
+}
+
+function histUpdate(match, patch) {
+  return histMutate((h) => h.map((e) => (match(e) ? { ...e, ...patch } : e)));
+}
+
+async function histGet(id) {
+  const { history = [] } = await chrome.storage.local.get('history');
+  return history.find((e) => e.id === id);
+}
+
+// Track browser downloads to completion (or failure) and remember the real path.
+chrome.downloads.onChanged.addListener((d) => {
+  const patch = {};
+  if (d.filename && d.filename.current) patch.file = d.filename.current;
+  if (d.state && d.state.current === 'complete') patch.status = 'complete';
+  if (d.state && d.state.current === 'interrupted') {
+    patch.status = 'error';
+    patch.error = (d.error && d.error.current) || 'interrupted';
+  }
+  if (Object.keys(patch).length) histUpdate((e) => e.downloadId === d.id, patch);
+});
 
 // ---------- yt-dlp helper (native messaging) ----------
 
@@ -431,7 +486,7 @@ function loadJobs() {
     for (const j of Object.values(jobs)) {
       if (j.status === 'running' && !port) {
         j.status = 'unknown';
-        j.stage = 'lost track after a restart; check the folder';
+        j.stage = 'err.lost';
       }
     }
   }).catch(() => {});
@@ -451,8 +506,27 @@ function saveJobs() {
 
 function helperMissing(err) {
   return /not found|forbidden|specified native messaging host/i.test(err || '')
-    ? 'the yt-dlp helper is not installed. run native/install.sh in the extension folder, then restart the browser.'
-    : 'yt-dlp helper stopped: ' + (err || 'unknown error');
+    ? 'err.helper_missing'
+    : 'err.helper_stopped::' + (err || 'unknown error');
+}
+
+// Request/reply over the helper connection (open, reveal).
+let reqSeq = 0;
+const replyWaiters = new Map();
+function helperRequest(msg) {
+  return new Promise((resolve) => {
+    const req = ++reqSeq;
+    replyWaiters.set(req, resolve);
+    try {
+      nativePort().postMessage({ ...msg, req });
+    } catch (e) {
+      replyWaiters.delete(req);
+      resolve({ error: helperMissing(String(e && e.message)) });
+    }
+    setTimeout(() => {
+      if (replyWaiters.delete(req)) resolve({ error: 'err.helper_timeout' });
+    }, 15000);
+  });
 }
 
 function nativePort() {
@@ -464,6 +538,8 @@ function nativePort() {
     port = null;
     for (const w of pingWaiters) w({ error: helperMissing(err) });
     pingWaiters = [];
+    for (const w of replyWaiters.values()) w({ error: helperMissing(err) });
+    replyWaiters.clear();
     for (const j of Object.values(jobs)) {
       if (j.status === 'running') {
         j.status = 'error';
@@ -482,6 +558,14 @@ function onNative(m) {
     pingWaiters = [];
     return;
   }
+  if (m.type === 'reply') {
+    const w = replyWaiters.get(m.req);
+    if (w) {
+      replyWaiters.delete(m.req);
+      w(m);
+    }
+    return;
+  }
   const j = jobs[m.job];
   if (!j) return;
   if (m.type === 'progress') {
@@ -494,11 +578,14 @@ function onNative(m) {
     j.percent = 100;
     j.file = m.file || '';
     j.folder = m.folder || '';
+    histUpdate((e) => e.jobId === j.id, { status: 'complete', file: j.file, folder: j.folder });
   } else if (m.type === 'cancelled') {
     j.status = 'cancelled';
+    histUpdate((e) => e.jobId === j.id, { status: 'cancelled' });
   } else if (m.type === 'error') {
     j.status = 'error';
     j.error = String(m.error || 'failed').slice(0, 500);
+    histUpdate((e) => e.jobId === j.id, { status: 'error', error: j.error });
   }
   saveJobs();
 }
@@ -511,7 +598,7 @@ function pingHelper() {
     } catch (e) {
       resolve({ error: helperMissing(String(e && e.message)) });
     }
-    setTimeout(() => resolve({ error: 'the yt-dlp helper did not answer.' }), 20000);
+    setTimeout(() => resolve({ error: 'err.helper_timeout' }), 20000);
   });
 }
 
@@ -526,6 +613,7 @@ async function startYtdlp(item, quality, tabId) {
     quality, status: 'running', stage: 'starting', percent: 0, startedAt: Date.now(),
   };
   saveJobs();
+  await histAdd({ ...histMeta(item), method: 'ytdlp', jobId: id, quality, status: 'running' });
   const folder = item.source === 'youtube' ? 'YouTube' : 'yt-dlp';
   try {
     nativePort().postMessage({ cmd: 'download', job: id, url: item.url, quality, folder, browser: BROWSER });
@@ -598,7 +686,13 @@ async function handle(msg, sender) {
       await loadJobs();
       const byKey = latestJobs();
       const items = s ? sortedItems(s) : [];
-      for (const i of items) if (byKey[i.key]) i.job = byKey[i.key];
+      const { history = [] } = await chrome.storage.local.get('history');
+      const histByKey = {};
+      for (const e of history) if (e.key && !histByKey[e.key]) histByKey[e.key] = e; // newest first
+      for (const i of items) {
+        if (byKey[i.key]) i.job = byKey[i.key];
+        if (histByKey[i.key]) i.hist = histByKey[i.key];
+      }
       return { items };
     }
     case 'ping':
@@ -606,29 +700,45 @@ async function handle(msg, sender) {
     case 'ytdlpPage': {
       // Fallback for any site yt-dlp knows: download the tab's page URL.
       const t = await chrome.tabs.get(msg.tabId);
-      if (!t || !/^https?:/.test(t.url || '')) throw new Error('this tab has no web page');
+      if (!t || !/^https?:/.test(t.url || '')) throw new Error('err.no_page');
       addItems(msg.tabId, [{ url: t.url, kind: 'ytdlp', source: /youtube\.com|youtu\.be/.test(t.url) ? 'youtube' : 'yt-dlp', title: t.title }],
         { pageUrl: t.url, pageTitle: t.title });
       const item = tabState(msg.tabId).items[keyOf(t.url)];
-      if (!item) throw new Error('could not add this page');
+      if (!item) throw new Error('err.add_page');
       item.seenAt = Date.now();
       return startYtdlp(item, msg.quality, msg.tabId);
     }
     case 'cancelJob':
       if (port && jobs[msg.job]) port.postMessage({ cmd: 'cancel', job: msg.job });
       return { ok: true };
-    case 'reveal': {
-      const j = jobs[msg.job];
-      if (!j || !j.folder) throw new Error('unknown download');
-      nativePort().postMessage({ cmd: 'reveal', path: j.file || j.folder });
+    case 'openFile':
+    case 'revealFile': {
+      // yt-dlp files: the helper opens them (browser downloads use downloads.open/show directly).
+      const e = await histGet(msg.hist);
+      if (!e || !(e.file || e.folder)) throw new Error('err.unknown_download');
+      const r = await helperRequest({ cmd: msg.type === 'openFile' ? 'open' : 'reveal', path: e.file || e.folder });
+      if (r.error) return { error: r.error };
+      if (r.ok === false) return { error: r.missing ? 'missing' : (r.detail || 'failed') };
       return { ok: true };
     }
+    case 'histAdd': {
+      // From the stream page after it saved a file.
+      const e = msg.entry || {};
+      if (typeof e.url !== 'string') throw new Error('err.unknown_download');
+      return histAdd({ ...e, method: 'browser' });
+    }
+    case 'histRemove':
+      await histMutate((h) => h.filter((e) => e.id !== msg.id));
+      return { ok: true };
+    case 'histClear':
+      await histMutate(() => []);
+      return { ok: true };
     case 'clear':
       clearTab(msg.tabId);
       return { ok: true };
     case 'download': {
       const item = s && s.items[msg.key];
-      if (!item) throw new Error('item not found (page reloaded?)');
+      if (!item) throw new Error('err.not_found');
       return download(item, { quality: msg.quality, tabId: msg.tabId });
     }
     case 'downloadMany': {

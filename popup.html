@@ -13,29 +13,31 @@
         <h1>unigrb</h1>
       </div>
       <div class="spacer"></div>
-      <button id="page" class="ghost" title="download this page's video with yt-dlp (works on youtube and 1000+ other sites)">yt-dlp this page</button>
-      <button id="clear" class="ghost" title="forget everything found on this tab">clear</button>
+      <button id="page" class="ghost" data-i18n="popup.page" data-i18n-title="popup.page_tip">yt-dlp this page</button>
+      <button id="clear" class="ghost" data-i18n="popup.clear" data-i18n-title="popup.clear_tip">clear</button>
+      <span id="settings-slot"></span>
     </div>
     <div class="row">
       <div class="tabs" role="tablist">
-        <button id="tab-video" class="tab active" data-filter="video">videos <span class="n">0</span></button>
-        <button id="tab-image" class="tab" data-filter="image" hidden>photos <span class="n">0</span></button>
+        <button id="tab-video" class="tab active" data-filter="video"><span data-i18n="popup.videos">videos</span> <span class="n">0</span></button>
+        <button id="tab-image" class="tab" data-filter="image" hidden><span data-i18n="popup.photos">photos</span> <span class="n">0</span></button>
       </div>
       <div class="spacer"></div>
-      <button id="all" class="primary" disabled>download all</button>
+      <button id="all" class="primary" disabled data-i18n="popup.download_all">download all</button>
     </div>
   </header>
   <div id="perm" hidden>
-    <span>unigrb needs access to all websites to find videos.</span>
-    <button id="grant" class="primary">allow</button>
+    <span data-i18n="popup.perm">unigrb needs access to all websites to find videos.</span>
+    <button id="grant" class="primary" data-i18n="popup.allow">allow</button>
   </div>
   <ul id="list"></ul>
   <div id="empty" hidden>
-    <p><strong>nothing found on this tab yet</strong></p>
-    <p>start playing the video, or reload the page so unigrb sees it load.</p>
-    <p>on instagram: open the post or reel, or scroll through a profile. every video that loads shows up here.</p>
+    <p><strong data-i18n="popup.empty_title">nothing found on this tab yet</strong></p>
+    <p data-i18n="popup.empty_1">start playing the video, or reload the page so unigrb sees it load.</p>
+    <p data-i18n="popup.empty_2">on instagram: open the post or reel, or scroll through a profile. every video that loads shows up here.</p>
   </div>
   <footer id="status"></footer>
+  <script src="i18n.js"></script>
   <script src="common.js"></script>
   <script src="popup.js"></script>
 </body>

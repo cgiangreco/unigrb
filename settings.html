@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <title>settings – unigrb</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand"><img src="icons/icon48.png" alt=""><h1>unigrb</h1></div>
+      <span class="crumb" data-i18n="s.title">settings</span>
+    </div>
+
+    <section class="card">
+      <label class="label" for="lang" data-i18n="s.language">language</label>
+      <select id="lang" class="field"></select>
+    </section>
+
+    <section class="card">
+      <div class="label" data-i18n="s.helper">yt-dlp helper</div>
+      <div class="helper"><span id="helper-dot" class="state"></span><span id="helper-text" data-i18n="s.helper_checking">checking…</span></div>
+      <p class="note" id="helper-hint" data-i18n="s.helper_hint" hidden></p>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <div>
+          <div class="label" data-i18n="s.history">download history</div>
+          <div class="note" id="count"></div>
+        </div>
+        <div class="spacer"></div>
+        <button id="clear-history" data-i18n="s.clear">clear history</button>
+      </div>
+      <ul id="history"></ul>
+      <p class="note" id="history-empty" data-i18n="s.history_empty" hidden>no downloads yet.</p>
+      <p class="note small" data-i18n="s.history_note">removing entries only clears the history. your files stay where they are.</p>
+    </section>
+
+    <footer class="foot"><span id="version"></span> · <a href="https://github.com/cgiangreco/unigrb" target="_blank" rel="noreferrer">github</a></footer>
+  </div>
+  <script src="i18n.js"></script>
+  <script src="common.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

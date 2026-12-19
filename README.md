@@ -21,6 +21,7 @@
 - 📸 **actually works on instagram.** it reads the data instagram's own app uses and gets the real full-quality mp4 with sound: posts, reels, carousels, stories and highlights. scroll a profile and download everything at once.
 - 🌐 **universal.** threads, facebook, x, direct video files, hls streams, and youtube plus 1000+ other sites through `yt-dlp`. one extension instead of five.
 - 🪶 **tiny and dependency-free.** a handful of files you can read in an afternoon.
+- 🌍 **speaks your language.** english, deutsch, français, español, italiano, português, nederlands, polski, türkçe, русский, 日本語, 中文, 한국어.
 
 ## what it does
 
@@ -53,6 +54,7 @@ New version: bump `version` in `manifest.json`, rebuild, and upload it to the sa
 unigrb collects nothing and sends nothing to the developer or any other server. Everything stays in your browser and on your machine:
 
 - the found-media list lives in the browser's session storage and is cleared when the tab navigates or closes
+- the download history and your settings live in the extension's local storage on your machine, and you can clear the history anytime in settings
 - downloads go straight from the site to your Downloads folder
 - the yt-dlp helper runs locally; it only contacts the site of the video you asked it to download
 
@@ -85,6 +87,15 @@ Then:
 - If yt-dlp says a video needs sign-in (age-restricted, private, members-only), the helper retries once with your browser's cookies (`--cookies-from-browser`, using whichever browser you're in).
 - The helper uses the newest `yt-dlp` it finds in `/usr/bin`, `/usr/local/bin` or `~/.local/bin`.
 
+## history and settings
+
+- After a download, the button turns into **saved ✓**. Click it to open the file. Next to it: 📁 shows it in its folder, ↻ downloads it again (for yt-dlp items in the quality picked in the dropdown).
+- The ⚙ button in the popup opens **settings**:
+  - **language**: automatic (your browser's language) or any of the 13 languages
+  - **yt-dlp helper**: whether the helper is installed and which yt-dlp version it uses
+  - **download history**: everything you downloaded with unigrb, newest first. Open a file or its folder, remove single entries with ×, or clear the whole history (click twice). Removing entries never deletes your files.
+- History and settings stay in the browser's local extension storage and never leave your machine.
+
 ## order and preview
 
 - The list shows what's **on screen right now** first (green dot, red edge), top to bottom. After that comes everything else, by when it was last on screen. Items that were loaded but never scrolled into view come last.
@@ -115,9 +126,17 @@ Then:
 - `background.js`: per-tab list (kept in `storage.session`), network sniffing, file naming, downloads
 - `popup.*`: the list UI
 - `viewer.*`: the preview tab
-- `common.js`: helpers shared by popup and viewer
+- `common.js`: helpers shared by the pages (icons, labels, open/show downloads)
+- `i18n.js`: all interface text in 13 languages
+- `settings.*`: the settings page (language, helper status, download history)
 - `native/`: the yt-dlp helper and its installer
 - `tools/build.py`: builds the Firefox and Chromium upload zips into `dist/`
 - `hls.*`: HLS segment downloader
 
-License: MIT
+## translations
+
+All text lives in `i18n.js`, English first. To add a language, copy the `en` block, translate the values (keep the `{placeholders}`), and add its name to `NAMES`. Missing keys fall back to English.
+
+## license
+
+MIT. Icons adapted from [Lucide](https://lucide.dev) (ISC license).

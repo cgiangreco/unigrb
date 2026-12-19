@@ -10,7 +10,8 @@ Commands (from the extension):
   {"cmd": "download", "job": id, "url": u, "quality": q, "folder": name}
                                                      -> progress / done / error messages
   {"cmd": "cancel", "job": id}
-  {"cmd": "reveal", "path": p}                       opens the folder in the file manager
+  {"cmd": "open", "path": p, "req": n}              opens a downloaded file -> {"type": "reply", ...}
+  {"cmd": "reveal", "path": p, "req": n}            opens its folder in the file manager
 """
 
 import json
@@ -173,15 +174,29 @@ def run_job(job, url, quality, folder, browser):
     send({"type": "error", "job": job, "error": last_error or f"yt-dlp exited with code {code}"})
 
 
-def reveal(path):
+def inside_downloads(path):
+    """Resolve path, but only if it lies inside the Downloads folder."""
     base = os.path.realpath(download_dir())
     target = os.path.realpath(path or base)
-    if not (target == base or target.startswith(base + os.sep)):
-        return
-    if os.path.isfile(target):
-        target = os.path.dirname(target)
+    return target if target == base or target.startswith(base + os.sep) else None
+
+
+def xdg_open(target):
     subprocess.Popen(["xdg-open", target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      start_new_session=True, env=ENV)
+
+
+def open_or_reveal(path, reveal):
+    """Open a downloaded file (or its folder). Returns a reply dict."""
+    target = inside_downloads(path)
+    if not target:
+        return {"ok": False, "detail": "outside the downloads folder"}
+    if not os.path.exists(target):
+        return {"ok": False, "missing": True}
+    if reveal and os.path.isfile(target):
+        target = os.path.dirname(target)
+    xdg_open(target)
+    return {"ok": True}
 
 
 def main():
@@ -217,8 +232,9 @@ def main():
                     os.killpg(p.pid, signal.SIGTERM)
                 except ProcessLookupError:
                     pass
-        elif cmd == "reveal":
-            reveal(str(msg.get("path", "")))
+        elif cmd in ("open", "reveal"):
+            reply = open_or_reveal(str(msg.get("path", "")), cmd == "reveal")
+            send({"type": "reply", "req": msg.get("req"), **reply})
     # Browser closed the connection: let running downloads finish, then exit.
     for t in threads:
         t.join()
