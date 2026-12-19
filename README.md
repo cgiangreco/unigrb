@@ -2,10 +2,29 @@
 
 <h1 align="center">unigrb</h1>
 
-<p align="center">universal video and picture grabber for chromium browsers and firefox</p>
+<p align="center"><b>one extension for every video and picture. instagram included. fully open source.</b></p>
 
+<p align="center">chrome · brave · edge · vivaldi · opera · firefox</p>
 
-unigrb is a small, dependency-free browser extension (Manifest V3, Chromium and Firefox) that finds videos on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites through a small local `yt-dlp` helper.
+## why unigrb?
+
+**most video downloader extensions don't work on instagram anymore.** instagram doesn't serve normal video files to the page. it streams separate audio and video chunks, so the usual "grab the `<video>` link" trick gets you nothing, or a silent half-video.
+
+**the ones that do work keep disappearing.** instagram downloaders tend to get pulled from the chrome web store, so you end up hunting for a new one every few months. that's why unigrb isn't in any store: you install it straight from this repo, and nobody can take it away from you.
+
+**and most of the rest look shady.** closed source, minified code, "allow access to all your data on all websites", ads, trackers, and no idea where your browsing goes. a downloader needs to see the pages you visit, so you should be able to read exactly what it does with them.
+
+**unigrb is the opposite:**
+
+- 🔓 **fully open source.** plain, readable javascript. no minification, no bundler, no build step needed to run it.
+- 🙈 **collects nothing.** no analytics, no servers, no accounts. everything stays in your browser and on your machine ([privacy](#privacy)).
+- 📸 **actually works on instagram.** it reads the data instagram's own app uses and gets the real full-quality mp4 with sound: posts, reels, carousels, stories and highlights. scroll a profile and download everything at once.
+- 🌐 **universal.** threads, facebook, x, direct video files, hls streams, and youtube plus 1000+ other sites through `yt-dlp`. one extension instead of five.
+- 🪶 **tiny and dependency-free.** a handful of files you can read in an afternoon.
+
+## what it does
+
+unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It finds the videos and pictures on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites through a small local `yt-dlp` helper. It also has a preview tab, puts what's on your screen right now at the top of the list, and names Instagram downloads by account, date and post.
 
 ## install (brave / chrome / edge)
 
