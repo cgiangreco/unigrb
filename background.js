@@ -532,7 +532,7 @@ async function waitForStart(id, ms = 300000) {
       if (startWaiters.delete(id)) resolve();
     }, ms);
   });
-  const [d] = await chrome.downloads.search({ id }).catch(() => []);
+  const [d] = await Promise.resolve().then(() => chrome.downloads.search({ id })).catch(() => [{ filename: '?' }]);
   if (!d || d.filename || d.state !== 'in_progress') {
     const w = startWaiters.get(id);
     if (w) {
@@ -900,7 +900,7 @@ async function handle(msg, sender) {
         try {
           const r = await download(item, { quality: msg.quality, tabId: msg.tabId, many: true });
           started++;
-          if (r && r.id != null) await waitForStart(r.id); // one save dialog at a time
+          if (r && r.id != null) await waitForStart(r.id).catch(() => {}); // one save dialog at a time
           await new Promise((r) => setTimeout(r, 120)); // be gentle with the site
         } catch (e) {
           errors.push(String((e && e.message) || e));
