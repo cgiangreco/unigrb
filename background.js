@@ -842,8 +842,8 @@ async function handle(msg, sender) {
     case 'downloadMany': {
       let started = 0;
       const errors = [];
-      // "download all" takes direct files only; picked items (msg.selected) may also be
-      // streams (each opens its stream tab) and yt-dlp items (in msg.quality).
+      // With msg.selected (the popup always sends it), streams (each opens its stream
+      // tab) and yt-dlp items (in msg.quality) are included; otherwise direct files only.
       for (const key of msg.keys || []) {
         const item = s && s.items[key];
         if (!item || item.kind === 'dash' || item.drm) continue;

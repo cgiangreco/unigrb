@@ -291,7 +291,6 @@ function render() {
   for (const tb of document.querySelectorAll('.tab')) tb.classList.toggle('active', tb.dataset.filter === filter);
 
   const shown = filter === 'video' ? videos : images;
-  const direct = shown.filter((i) => i.kind === 'video' || i.kind === 'image');
   for (const k of [...selected]) if (!items.some((i) => i.key === k && selectable(i))) selected.delete(k);
   const pickable = shown.filter(selectable);
   if (selecting) {
@@ -301,8 +300,9 @@ function render() {
     $('#select-all').hidden = pickable.length === 0;
     $('#select-all').textContent = allOn ? t('popup.select_none') : t('popup.select_all');
   } else {
-    $('#all').disabled = direct.length === 0;
-    $('#all').textContent = direct.length ? t('popup.download_all_n', { n: direct.length }) : t('popup.download_all');
+    // Same items as "select → all": files, streams and (with the helper) yt-dlp items.
+    $('#all').disabled = pickable.length === 0;
+    $('#all').textContent = pickable.length ? t('popup.download_all_n', { n: pickable.length }) : t('popup.download_all');
     $('#select-all').hidden = true;
   }
   const toggle = $('#select-toggle');
@@ -432,9 +432,8 @@ async function main() {
   $('#all').addEventListener('click', () => {
     const keys = selecting
       ? items.filter((i) => selected.has(i.key)).map((i) => i.key) // list order
-      : items.filter((i) => (filter === 'video' ? isVideo(i) : !isVideo(i)))
-        .filter((i) => i.kind === 'video' || i.kind === 'image').map((i) => i.key);
-    downloadSeveral(keys, selecting);
+      : items.filter((i) => (filter === 'video' ? isVideo(i) : !isVideo(i))).filter(selectable).map((i) => i.key);
+    downloadSeveral(keys, true);
   });
 
   // Live updates while the popup is open: found items, yt-dlp progress, finished downloads.
