@@ -14,6 +14,7 @@ Commands (from the extension):
   {"cmd": "reveal", "path": p, "req": n}            opens its folder in the file manager
 """
 
+import glob
 import json
 import os
 import re
@@ -40,6 +41,40 @@ FOLDER_RE = re.compile(r"^[\w .()-]{1,40}$")
 NEEDS_COOKIES = re.compile(r"sign in|log ?in|cookies|age-restricted|confirm your age|private video|members-only", re.I)
 
 out_lock = threading.Lock()
+# One yt-dlp download at a time: several at once from one address trips YouTube's
+# "confirm you're not a bot" check.
+run_slot = threading.Semaphore(1)
+cancelled = set()  # jobs cancelled while still waiting for their turn
+
+CHROME_EXT_ID = "ifngahlaebgempilfomgonfedmpenfgb"  # pinned by "key" in manifest.json
+CHROMIUM_DIRS = {  # config folder -> yt-dlp browser name (decides the cookie keyring)
+    "BraveSoftware": "brave", "google-chrome": "chrome", "chromium": "chromium",
+    "vivaldi": "vivaldi", "microsoft-edge": "edge", "opera": "opera",
+}
+
+
+def cookie_source(browser):
+    """--cookies-from-browser value for the profile unigrb runs in.
+
+    "brave" alone means the default Brave profile; Brave Origin/Nightly/Beta, extra
+    profiles and so on live elsewhere. The profile with unigrb's storage folder that
+    changed last is the one in use.
+    """
+    if browser == "firefox":
+        return "firefox"
+    base = os.path.join(HOME, ".config")
+    best = None
+    for top, name in CHROMIUM_DIRS.items():
+        for store in glob.glob(os.path.join(base, top + "*", "*", "*", "Local Extension Settings", CHROME_EXT_ID)) + \
+                glob.glob(os.path.join(base, top + "*", "*", "Local Extension Settings", CHROME_EXT_ID)):
+            try:
+                mtime = max([os.path.getmtime(os.path.join(store, f)) for f in os.listdir(store)] or [os.path.getmtime(store)])
+            except OSError:
+                continue
+            profile = os.path.dirname(os.path.dirname(store))
+            if not best or mtime > best[0]:
+                best = (mtime, name, profile)
+    return f"{best[1]}:{best[2]}" if best else browser
 jobs = {}  # job id -> subprocess.Popen
 threads = []
 
@@ -123,7 +158,7 @@ def build_args(ytdlp, url, quality, outdir, cookies, browser, token):
         # vertical 1080x1920 short counts as 1080p (a height filter would not).
         args += ["-f", "bv*+ba/b", "-S", f"res:{int(quality)}", "--merge-output-format", "mp4"]
     if cookies:
-        args += ["--cookies-from-browser", browser]
+        args += ["--cookies-from-browser", cookie_source(browser)]
     args += ["--", url]
     return args
 
@@ -159,7 +194,16 @@ def run_job(job, url, quality, folder, browser, conflict):
     outdir = os.path.join(download_dir(), folder)
     token = re.sub(r"[^A-Za-z0-9]", "", job)[:24] or "job"
     os.makedirs(outdir, exist_ok=True)
+    send({"type": "progress", "job": job, "stage": "queued"})
+    with run_slot:
+        if job in cancelled:
+            cancelled.discard(job)
+            send({"type": "cancelled", "job": job})
+            return
+        run_attempts(job, found, url, quality, outdir, browser, conflict, token)
 
+
+def run_attempts(job, found, url, quality, outdir, browser, conflict, token):
     for cookies in (False, True):
         last_error = ""
         file = None
@@ -171,7 +215,7 @@ def run_job(job, url, quality, folder, browser, conflict):
             env=ENV, start_new_session=True,
         )
         jobs[job] = p
-        send({"type": "progress", "job": job, "stage": "starting" if not cookies else f"retrying with {browser} cookies"})
+        send({"type": "progress", "job": job, "stage": "starting" if not cookies else "cookies"})
         for line in p.stdout:
             line = line.rstrip()
             if line.startswith("VGPROG "):
@@ -277,6 +321,8 @@ def main():
             threads.append(t)
         elif cmd == "cancel":
             p = jobs.get(str(msg.get("job", "")))
+            if not p:
+                cancelled.add(str(msg.get("job", "")))  # still waiting for its turn
             if p:
                 try:
                     os.killpg(p.pid, signal.SIGTERM)

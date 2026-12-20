@@ -75,7 +75,8 @@ For tech-savvy users who want YouTube to download right in the popup: with the h
 
 The helper isn't in the extension zips: get it from the repo (clone it, or **Source code (zip)** on the release page) and keep that folder. Run `native/install.sh` once, then restart the browser. It registers a small Python script (`native/unigrb_host.py`) that connects the extension to yt-dlp, for Brave, Chrome, Chromium, Vivaldi, Edge, Firefox, LibreWolf and Floorp. Run it again if you move the folder. Settings shows whether it's connected. The helper only runs on Linux for now.
 
-- For age-restricted, private or members-only videos, it retries once with your browser's cookies.
+- If YouTube asks to sign in ("confirm you're not a bot", age-restricted, private, members-only), it retries once with the cookies of the browser profile unigrb runs in, so being logged in to YouTube there helps.
+- Several YouTube downloads run one after another, not all at once, so YouTube doesn't flag them as a bot.
 - It uses the newest yt-dlp it finds (`/usr/bin`, `/usr/local/bin`, `~/.local/bin`) and only opens or deletes files inside your Downloads folder.
 
 ## privacy

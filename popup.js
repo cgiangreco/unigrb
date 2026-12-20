@@ -175,7 +175,8 @@ function actionsFor(i) {
   // yt-dlp job in progress: progress bar + cancel.
   if (isYt && j && j.status === 'running') {
     const pct = typeof j.percent === 'number' ? Math.floor(j.percent) + '%' : '';
-    const text = j.stage === 'processing' ? t('act.merging') : j.stage === 'downloading' ? pct : t('act.starting');
+    const text = j.stage === 'processing' ? t('act.merging') : j.stage === 'downloading' ? pct
+      : j.stage === 'queued' ? t('act.queued') : t('act.starting');
     out.push(
       el('span', { class: 'prog', title: [j.speed, j.eta && 'eta ' + j.eta].filter(Boolean).join(' · ') },
         el('span', { class: 'prog-fill', style: `width:${j.percent || 0}%` }), el('span', { class: 'prog-text' }, text)),
