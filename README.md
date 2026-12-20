@@ -37,7 +37,7 @@ unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It 
 3. Click **Load unpacked** and pick the unzipped folder.
 4. Pin the extension. The badge shows how many videos the current tab has.
 
-To update, unzip the new version over the old folder and click the reload icon on the extension card. Your history and settings stay.
+Chromium browsers don't update unpacked extensions automatically. To update, unzip the new version over the old folder and click the reload icon on the extension card. Your history and settings stay. To hear about new versions, use **Watch → Custom → Releases** on this repo.
 
 ## install (firefox 140+)
 
@@ -48,7 +48,7 @@ To update, unzip the new version over the old folder and click the reload icon o
 2. Open it in Firefox (or drag it onto a Firefox window) and confirm.
 3. If the popup asks for access to all websites, click **allow**.
 
-The `.xpi` is signed by Mozilla, so it installs in normal Firefox, and it updates itself when a new release comes out. It isn't listed on the add-ons site; you only get it here.
+The `.xpi` is signed by Mozilla, so it installs in normal Firefox, and from 1.0.0 on it updates itself within a day of a new release. It isn't listed on the add-ons site; you only get it here.
 
 ## youtube / yt-dlp
 
