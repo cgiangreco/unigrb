@@ -135,6 +135,9 @@ async function main() {
     load();
   });
 
+  const { multi = 'ask' } = await chrome.storage.local.get('multi');
+  $('#multi').value = multi;
+  $('#multi').addEventListener('change', () => chrome.storage.local.set({ multi: $('#multi').value }));
   const { redownload = 'ask' } = await chrome.storage.local.get('redownload');
   $('#redownload').value = redownload;
   $('#redownload').addEventListener('change', () => chrome.storage.local.set({ redownload: $('#redownload').value }));
@@ -142,6 +145,7 @@ async function main() {
   chrome.storage.local.onChanged.addListener((changes) => {
     if (changes.history) load();
     if (changes.redownload) $('#redownload').value = changes.redownload.newValue || 'ask';
+    if (changes.multi) $('#multi').value = changes.multi.newValue || 'ask';
   });
   setupClear();
   checkHelper();

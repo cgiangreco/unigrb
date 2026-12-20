@@ -30,6 +30,15 @@
     </section>
 
     <section class="card">
+      <label class="label" for="multi" data-i18n="s.multi">when downloading several files</label>
+      <select id="multi" class="field">
+        <option value="ask" data-i18n="s.rd_ask">ask every time</option>
+        <option value="zip" data-i18n="s.multi_zip">one zip file</option>
+        <option value="separate" data-i18n="s.multi_separate">one by one</option>
+      </select>
+    </section>
+
+    <section class="card">
       <div class="label" data-i18n="s.helper">yt-dlp helper</div>
       <div class="helper"><span id="helper-dot" class="state"></span><span id="helper-text" data-i18n="s.helper_checking">checking…</span></div>
       <p class="note" id="helper-hint" data-i18n="s.helper_hint" hidden></p>

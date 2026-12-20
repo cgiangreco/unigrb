@@ -101,12 +101,14 @@ HLS streams open a downloader tab that fetches all segments (6 at a time), decry
 
 ## history and settings
 
+- **Several files at once** (download all or picked items): unigrb asks whether to save them **one by one** or as **one zip**. The zip keeps the same folders as normal downloads (`Instagram/username/…`). Tick "remember my decision" or set it in settings. One by one skips the browser's "save as" dialog for each file and saves straight into Downloads.
 - **Pick several:** the list-check icon next to **download all** adds checkboxes. Tick what you want (shift-click selects a range, **all** / **none** toggles everything), then press **download n selected**. Unlike download all, this also includes streams and YouTube items (in the quality picked in the dropdown).
 - After a download, the button turns into **saved ✓**. Click it to open the file. Next to it: the folder icon shows it in its folder, ↻ downloads it again (for YouTube/yt-dlp items in the quality picked in the dropdown). Filenames end in the resolution, e.g. `_1080p`.
 - When you download something again, unigrb asks whether to **replace** the version you already have (e.g. the 480p file) or **keep both**. Tick "remember my decision" to stop the question; change it later in settings.
 - The ⚙ button in the popup opens **settings**:
   - **language**: automatic (your browser's language) or any of the 14 languages
   - **when downloading again**: ask every time, replace the old file, or keep both
+  - **when downloading several files**: ask every time, one zip file, or one by one
   - **yt-dlp helper**: whether the helper is installed and which yt-dlp version it uses
   - **download history**: everything you downloaded with unigrb, newest first. Open a file or its folder, remove single entries with ×, or clear the whole history (click twice). Removing entries never deletes your files.
 - History and settings stay in the browser's local extension storage and never leave your machine.
@@ -143,6 +145,8 @@ HLS streams open a downloader tab that fetches all segments (6 at a time), decry
 - `viewer.*`: the preview tab
 - `common.js`: helpers shared by the pages (icons, labels, open/show downloads)
 - `i18n.js`: all interface text in 14 languages
+- `zip.*`: the zip download page (fetches the files, writes the zip itself, no library)
+- `page.css`: styles for the full-tab pages
 - `settings.*`: the settings page (language, helper status, download history)
 - `native/`: the yt-dlp helper and its installer
 - `tools/build.py`: builds the Firefox and Chromium upload zips into `dist/`

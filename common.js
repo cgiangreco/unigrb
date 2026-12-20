@@ -74,6 +74,7 @@ function kindLabel(i) {
   if (i.kind === 'dash') return 'dash';
   if (i.kind === 'image') return 'IMG';
   if (i.kind === 'ytdlp') return 'yt-dlp';
+  if (i.kind === 'zip') return 'zip';
   return (/\.([a-z0-9]{2,4})(?:[?#]|$)/i.exec(i.url) || [])[1] || 'video';
 }
 

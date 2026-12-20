@@ -79,6 +79,12 @@ async function redownload(i, select, h) {
 }
 
 function askConflict(res, done) {
+  askChoice(res ? t('d.title', { res }) : t('d.title_file'),
+    [{ value: 'keep', label: t('d.keep') }, { value: 'replace', label: t('d.replace'), primary: true }], done);
+}
+
+// Small dialog with a "remember my decision" box. choices: [{ value, label, primary }]
+function askChoice(title, choices, done) {
   const close = () => {
     overlay.remove();
     document.body.style.minHeight = '';
@@ -88,21 +94,19 @@ function askConflict(res, done) {
     if (e.key === 'Escape') close();
   };
   const remember = el('input', { type: 'checkbox', id: 'remember' });
-  const pick = (choice) => () => {
+  const buttons = choices.map((c) => el('button', { class: c.primary ? 'primary' : '', textContent: c.label, onclick: () => {
     close();
-    done(choice, remember.checked);
-  };
-  const replaceBtn = el('button', { class: 'primary', textContent: t('d.replace'), onclick: pick('replace') });
+    done(c.value, remember.checked);
+  } }));
   const overlay = el('div', { class: 'overlay', onclick: (e) => e.target === overlay && close() },
     el('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true' },
-      el('div', { class: 'dialog-title' }, res ? t('d.title', { res }) : t('d.title_file')),
+      el('div', { class: 'dialog-title' }, title),
       el('label', { class: 'remember' }, remember, el('span', {}, t('d.remember'))),
       el('div', { class: 'dialog-note' }, t('d.hint')),
       el('div', { class: 'dialog-buttons' },
         el('button', { class: 'ghost', textContent: t('act.cancel'), onclick: close }),
         el('div', { class: 'spacer' }),
-        el('button', { textContent: t('d.keep'), onclick: pick('keep') }),
-        replaceBtn,
+        buttons,
       ),
     ),
   );
@@ -110,7 +114,45 @@ function askConflict(res, done) {
   document.body.append(overlay);
   // The popup is only as tall as its content; a short list would cut the dialog off.
   document.body.style.minHeight = overlay.firstChild.offsetHeight + 56 + 'px';
-  replaceBtn.focus();
+  (buttons.find((b) => b.classList.contains('primary')) || buttons[0]).focus();
+}
+
+// Several files: one zip, or one by one (asks unless a default is set in settings).
+async function downloadSeveral(keys, picked) {
+  const files = items.filter((i) => keys.includes(i.key) && (i.kind === 'video' || i.kind === 'image'));
+  const { multi: pref = 'ask' } = await chrome.storage.local.get('multi');
+  const go = (mode) => (mode === 'zip' ? asZip(keys, files, picked) : oneByOne(keys, picked));
+  if (files.length < 2 || pref === 'separate') return go('separate');
+  if (pref === 'zip') return go('zip');
+  askChoice(t('z.title', { n: files.length }),
+    [{ value: 'separate', label: t('z.separate') }, { value: 'zip', label: t('z.zip'), primary: true }],
+    (mode, remember) => {
+      if (remember) chrome.storage.local.set({ multi: mode });
+      go(mode);
+    });
+}
+
+async function oneByOne(keys, picked) {
+  $('#all').disabled = true;
+  setStatus(t('popup.starting_n', { n: keys.length }));
+  const r = await send({ type: 'downloadMany', keys, selected: picked, quality: ytQuality }).catch((e) => ({ error: String(e) }));
+  if (r.error) setStatus(t('popup.error', { err: tErr(r.error) }));
+  else if (r.errors.length) setStatus(t('popup.failed_n', { n: r.started, f: r.errors.length, err: tErr(r.errors[0]) }));
+  else setStatus(t('popup.started_n', { n: r.started }));
+  if (picked) setSelecting(false);
+  load();
+}
+
+// Files go into the zip; picked streams / yt-dlp items still download on their own.
+async function asZip(keys, files, picked) {
+  $('#all').disabled = true;
+  const fileKeys = new Set(files.map((i) => i.key));
+  const rest = keys.filter((k) => !fileKeys.has(k));
+  if (rest.length) await send({ type: 'downloadMany', keys: rest, selected: true, quality: ytQuality }).catch(() => {});
+  if (picked) setSelecting(false);
+  const r = await send({ type: 'zipMany', keys: [...fileKeys] }).catch((e) => ({ error: String(e) }));
+  if (r && r.error) setStatus(t('popup.error', { err: tErr(r.error) }));
+  else window.close(); // the zip tab shows the progress
 }
 
 // "saved ✓" opens the file. Called straight from the click (user gesture).
@@ -387,28 +429,12 @@ async function main() {
     render();
   });
 
-  $('#all').addEventListener('click', async () => {
-    if (selecting) {
-      const keys = items.filter((i) => selected.has(i.key)).map((i) => i.key); // list order
-      $('#all').disabled = true;
-      setStatus(t('popup.starting_n', { n: keys.length }));
-      const r = await send({ type: 'downloadMany', keys, selected: true, quality: ytQuality }).catch((e) => ({ error: String(e) }));
-      if (r.error) setStatus(t('popup.error', { err: tErr(r.error) }));
-      else if (r.errors.length) setStatus(t('popup.failed_n', { n: r.started, f: r.errors.length, err: tErr(r.errors[0]) }));
-      else setStatus(t('popup.started_n', { n: r.started }));
-      setSelecting(false);
-      load();
-      return;
-    }
-    const want = items.filter((i) => (filter === 'video' ? isVideo(i) : !isVideo(i)))
-      .filter((i) => i.kind === 'video' || i.kind === 'image');
-    $('#all').disabled = true;
-    setStatus(t('popup.starting_n', { n: want.length }));
-    const r = await send({ type: 'downloadMany', keys: want.map((i) => i.key) }).catch((e) => ({ error: String(e) }));
-    if (r.error) setStatus(t('popup.error', { err: tErr(r.error) }));
-    else if (r.errors.length) setStatus(t('popup.failed_n', { n: r.started, f: r.errors.length, err: tErr(r.errors[0]) }));
-    else setStatus(t('popup.started_n', { n: r.started }));
-    render();
+  $('#all').addEventListener('click', () => {
+    const keys = selecting
+      ? items.filter((i) => selected.has(i.key)).map((i) => i.key) // list order
+      : items.filter((i) => (filter === 'video' ? isVideo(i) : !isVideo(i)))
+        .filter((i) => i.kind === 'video' || i.kind === 'image').map((i) => i.key);
+    downloadSeveral(keys, selecting);
   });
 
   // Live updates while the popup is open: found items, yt-dlp progress, finished downloads.

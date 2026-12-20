@@ -5,33 +5,7 @@
   <title>stream download – unigrb</title>
   <link rel="icon" href="icons/icon32.png">
   <link rel="stylesheet" href="popup.css">
-  <style>
-    body { width: auto; max-height: none; display: block; font-size: 14px; min-height: 100vh; }
-    .wrap { max-width: 680px; margin: 56px auto; padding: 0 20px; }
-    .brand { margin-bottom: 26px; }
-    .brand img { width: 28px; height: 28px; }
-    .brand h1 { font-size: 20px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      padding: 22px 24px;
-      box-shadow: var(--shadow);
-    }
-    h2 { font-size: 17px; margin: 0 0 4px; letter-spacing: -.01em; word-break: break-word; }
-    .src { color: var(--muted); word-break: break-all; font-size: 12px; margin-bottom: 18px; }
-    label { display: block; margin: 14px 0 6px; font-weight: 650; }
-    select { font: inherit; padding: 8px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--bg); color: var(--fg); width: 100%; }
-    .bar { height: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 99px; overflow: hidden; margin: 20px 0 10px; }
-    .bar > div { height: 100%; width: 0; background: var(--grad); border-radius: 99px; transition: width .2s; }
-    .buttons { display: flex; gap: 8px; margin-top: 18px; }
-    .buttons button { padding: 7px 16px; }
-    #status { font-variant-numeric: tabular-nums; font-weight: 550; }
-    #log { color: var(--muted); font-size: 12px; white-space: pre-wrap; margin-top: 16px; }
-    #log:empty { display: none; }
-    .err { color: var(--err); }
-    .ok { color: var(--ok); }
-  </style>
+  <link rel="stylesheet" href="page.css">
 </head>
 <body>
   <div class="wrap">

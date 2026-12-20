@@ -396,6 +396,19 @@ function baseNameFor(item) {
   return clean(item.title || item.pageTitle || lastSeg(item.url)) + resTag(item);
 }
 
+// "Instagram-someuser-2026-12-20_2215.zip", or "unigrb-2026-12-20_2215.zip" for a mix.
+function zipName(list) {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+  const top = new Set(list.map((f) => f.path.split('/')[0]));
+  const users = new Set(list.map((f) => f.user || ''));
+  const parts = [];
+  if (top.size === 1 && list[0].path.includes('/')) parts.push([...top][0]);
+  if (parts.length && users.size === 1 && list[0].user) parts.push(clean(list[0].user, 60));
+  return (parts.length ? parts.join('-') : 'unigrb') + '-' + stamp + '.zip';
+}
+
 async function download(item, opts = {}) {
   if (item.kind === 'ytdlp') return startYtdlp(item, opts.quality, opts.tabId, opts);
   // opts.conflict: 'replace' (overwrite / delete the old file) or 'keep' (keep both)
@@ -411,14 +424,17 @@ async function download(item, opts = {}) {
     return { opened: true };
   }
   const filename = baseNameFor(item) + '.' + extFor(item);
+  // Several at once: no "save as" dialog per file (the browser can only show one at a
+  // time and cancels the rest). Single downloads follow the browser's setting.
+  const extra = opts.many ? { saveAs: false } : {};
   let id;
   try {
-    id = await chrome.downloads.download({ url: item.url, filename, conflictAction });
+    id = await chrome.downloads.download({ url: item.url, filename, conflictAction, ...extra });
   } catch (e) {
     if (!/filename/i.test(String(e && e.message))) throw e;
-    id = await chrome.downloads.download({ url: item.url, conflictAction });
+    id = await chrome.downloads.download({ url: item.url, conflictAction, ...extra });
   }
-  await histAdd({ ...histMeta(item), method: 'browser', downloadId: id, file: filename, status: 'running', replaces });
+  await histAdd({ ...histMeta(item), method: 'browser', downloadId: id, file: filename, rel: filename, status: 'running', replaces });
   return { id };
 }
 
@@ -486,14 +502,38 @@ async function finishReplace(match) {
   await helperRequest({ cmd: 'delete', path: old.file }).catch(() => {});
 }
 
+// A network hiccup: try that download once more before showing "retry".
+async function retryOnce(downloadId, error) {
+  await histQueue;
+  const { history = [] } = await chrome.storage.local.get('history');
+  const e = history.find((x) => x.downloadId === downloadId);
+  if (!e) return;
+  if (e.retried || !e.rel) {
+    await histUpdate((x) => x.id === e.id, { status: 'error', error });
+    return;
+  }
+  await new Promise((r) => setTimeout(r, 1500));
+  try {
+    const id = await chrome.downloads.download({ url: e.url, filename: e.rel, conflictAction: 'uniquify', saveAs: false });
+    await histUpdate((x) => x.id === e.id, { downloadId: id, retried: true, status: 'running' });
+  } catch {
+    await histUpdate((x) => x.id === e.id, { status: 'error', error });
+  }
+}
+
 // Track browser downloads to completion (or failure) and remember the real path.
 chrome.downloads.onChanged.addListener((d) => {
   const patch = {};
   if (d.filename && d.filename.current) patch.file = d.filename.current;
   if (d.state && d.state.current === 'complete') patch.status = 'complete';
   if (d.state && d.state.current === 'interrupted') {
+    const error = (d.error && d.error.current) || 'interrupted';
+    if (/^(NETWORK_|SERVER_FAILED|SERVER_NO_RANGE)/.test(error)) {
+      retryOnce(d.id, error);
+      return;
+    }
     patch.status = 'error';
-    patch.error = (d.error && d.error.current) || 'interrupted';
+    patch.error = error;
   }
   if (Object.keys(patch).length) {
     histUpdate((e) => e.downloadId === d.id, patch).then(() => {
@@ -809,13 +849,28 @@ async function handle(msg, sender) {
         if (!item || item.kind === 'dash' || item.drm) continue;
         if (!msg.selected && (item.kind === 'hls' || item.kind === 'ytdlp')) continue;
         try {
-          await download(item, { quality: msg.quality, tabId: msg.tabId });
+          await download(item, { quality: msg.quality, tabId: msg.tabId, many: true });
           started++;
+          await new Promise((r) => setTimeout(r, 120)); // be gentle with the site
         } catch (e) {
           errors.push(String((e && e.message) || e));
         }
       }
       return { started, errors };
+    }
+    case 'zipMany': {
+      // Direct files into one zip, built by zip.html; paths like Instagram/user/file.mp4.
+      const list = [];
+      for (const key of msg.keys || []) {
+        const item = s && s.items[key];
+        if (!item || (item.kind !== 'video' && item.kind !== 'image') || item.drm) continue;
+        list.push({ url: item.url, path: baseNameFor(item) + '.' + extFor(item), source: item.source, user: item.user });
+      }
+      if (!list.length) throw new Error('err.not_found');
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      await chrome.storage.session.set({ ['zip:' + id]: { files: list, name: zipName(list) } });
+      await chrome.tabs.create({ url: chrome.runtime.getURL('zip.html') + '#' + id });
+      return { opened: true, n: list.length };
     }
     default:
       return { error: 'unknown message' };
