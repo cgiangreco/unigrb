@@ -327,7 +327,13 @@ function render() {
         ? el('input', { type: 'checkbox', class: 'pick', checked: selected.has(i.key), disabled: !can,
           title: can ? '' : t('popup.not_selectable'), onclick: (e) => pick(i, shown, e) })
         : null;
-      return el('li', { class: 'item' + (i.onScreen ? ' on-screen' : '') + (selected.has(i.key) ? ' picked' : '') },
+      // Select mode: a click anywhere on the row ticks it, except on buttons, links,
+      // the checkbox itself and the preview (thumbnail, title).
+      const onRow = (e) => {
+        if (!selecting || !can || e.target.closest('button, a, select, input, label, .clickable')) return;
+        pick(i, shown, e);
+      };
+      return el('li', { class: 'item' + (i.onScreen ? ' on-screen' : '') + (selected.has(i.key) ? ' picked' : ''), onclick: onRow },
         box,
         thumb,
         el('div', { class: 'info' },

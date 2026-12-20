@@ -293,3 +293,5 @@ button.small { font-size: 12px; padding: 4px 8px; }
 
 /* the popup itself never scrolls, only the list (the other pages reuse this file) */
 html.popup, html.popup body { overflow: hidden; }
+#list.selecting .item { cursor: pointer; user-select: none; }
+#list.selecting .item:has(.pick:disabled) { cursor: default; }
