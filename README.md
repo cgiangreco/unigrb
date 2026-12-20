@@ -48,7 +48,7 @@ To update, unzip the new version over the old folder and click the reload icon o
 2. Open it in Firefox (or drag it onto a Firefox window) and confirm.
 3. If the popup asks for access to all websites, click **allow**.
 
-The `.xpi` is signed by Mozilla, so it installs in normal Firefox. It isn't listed on the add-ons site; you only get it here.
+The `.xpi` is signed by Mozilla, so it installs in normal Firefox, and it updates itself when a new release comes out. It isn't listed on the add-ons site; you only get it here.
 
 ## youtube / yt-dlp
 
@@ -152,7 +152,7 @@ HLS streams open a downloader tab that fetches all segments (6 at a time), decry
 
 - **Brave / Chrome:** load this repo folder with **Load unpacked**. The `key` in `manifest.json` keeps the extension ID fixed (`ifngahlaebgempilfomgonfedmpenfgb`), which the helper needs. After editing, reload the extension card and the tabs you test on.
 - **Firefox:** `about:debugging` → This Firefox → **Load Temporary Add-on** → pick `dist/unigrb-<version>-firefox.zip`. It's removed when Firefox restarts.
-- **Release:** bump `version` in `manifest.json`, run `python3 tools/build.py`, upload the Firefox zip to the add-on on [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) (distribution: **On your own**) to get the signed `.xpi`, then attach the Chromium zip and the `.xpi` to a GitHub release.
+- **Release:** bump `version` in `manifest.json`, run `python3 tools/build.py`, upload the Firefox zip to the add-on on [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) (distribution: **On your own**) to get the signed `.xpi`, then attach the Chromium zip and the `.xpi` (named `unigrb-<version>.xpi`) to a GitHub release tagged `v<version>`. Last, run `python3 tools/build.py --release` and push `updates.json`: installed Firefox copies update themselves from it within a day.
 
 ## translations
 
