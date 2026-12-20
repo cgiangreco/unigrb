@@ -7,7 +7,11 @@ let filter = 'video';
 const status = new Map();
 const QUALITIES = ['best', '2160', '1440', '1080', '720', '480', '360', 'mp3', 'm4a'];
 let ytQuality = 'best';
-let helperOk = true; // false: yt-dlp items get "copy command" instead of downloading here
+let helperOk = true;
+// Select mode: checkboxes on the items, "download all" becomes "download n selected".
+let selecting = false;
+const selected = new Set();
+let lastPicked = null; // for shift-click ranges // false: yt-dlp items get "copy command" instead of downloading here
 // While a quality dropdown is open, list refreshes wait (rebuilding would close it).
 let selectOpen = false;
 let renderPending = false;
@@ -201,6 +205,32 @@ function actionsFor(i) {
 
 // ---------- list ----------
 
+// Items that can be part of a multi-download.
+function selectable(i) {
+  if (blockedReason(i)) return false;
+  return i.kind === 'video' || i.kind === 'image' || i.kind === 'hls' || (i.kind === 'ytdlp' && helperOk);
+}
+
+function pick(i, shown, e) {
+  const on = !selected.has(i.key);
+  let keys = [i.key];
+  if (e.shiftKey && lastPicked) {
+    const a = shown.findIndex((x) => x.key === lastPicked);
+    const b = shown.findIndex((x) => x.key === i.key);
+    if (a >= 0 && b >= 0) keys = shown.slice(Math.min(a, b), Math.max(a, b) + 1).filter(selectable).map((x) => x.key);
+  }
+  for (const k of keys) on ? selected.add(k) : selected.delete(k);
+  lastPicked = i.key;
+  render();
+}
+
+function setSelecting(on) {
+  selecting = on;
+  selected.clear();
+  lastPicked = null;
+  render();
+}
+
 function render() {
   if (selectOpen) {
     renderPending = true;
@@ -217,8 +247,25 @@ function render() {
 
   const shown = filter === 'video' ? videos : images;
   const direct = shown.filter((i) => i.kind === 'video' || i.kind === 'image');
-  $('#all').disabled = direct.length === 0;
-  $('#all').textContent = direct.length ? t('popup.download_all_n', { n: direct.length }) : t('popup.download_all');
+  for (const k of [...selected]) if (!items.some((i) => i.key === k && selectable(i))) selected.delete(k);
+  const pickable = shown.filter(selectable);
+  if (selecting) {
+    $('#all').disabled = selected.size === 0;
+    $('#all').textContent = selected.size ? t('popup.download_selected', { n: selected.size }) : t('popup.select_some');
+    const allOn = pickable.length > 0 && pickable.every((i) => selected.has(i.key));
+    $('#select-all').hidden = pickable.length === 0;
+    $('#select-all').textContent = allOn ? t('popup.select_none') : t('popup.select_all');
+  } else {
+    $('#all').disabled = direct.length === 0;
+    $('#all').textContent = direct.length ? t('popup.download_all_n', { n: direct.length }) : t('popup.download_all');
+    $('#select-all').hidden = true;
+  }
+  const toggle = $('#select-toggle');
+  if (toggle) {
+    toggle.classList.toggle('active', selecting);
+    toggle.hidden = items.length === 0 && !selecting;
+  }
+  $('#list').classList.toggle('selecting', selecting);
   $('#empty').hidden = items.length !== 0;
 
   $('#list').replaceChildren(
@@ -229,7 +276,13 @@ function render() {
       thumb.title = t('act.preview');
       thumb.append(el('span', { class: 'play' }, i.kind === 'image' ? '⤢' : '▶'));
       thumb.addEventListener('click', () => openViewer(i));
-      return el('li', { class: 'item' + (i.onScreen ? ' on-screen' : '') },
+      const can = selectable(i);
+      const box = selecting
+        ? el('input', { type: 'checkbox', class: 'pick', checked: selected.has(i.key), disabled: !can,
+          title: can ? '' : t('popup.not_selectable'), onclick: (e) => pick(i, shown, e) })
+        : null;
+      return el('li', { class: 'item' + (i.onScreen ? ' on-screen' : '') + (selected.has(i.key) ? ' picked' : '') },
+        box,
         thumb,
         el('div', { class: 'info' },
           el('div', { class: 'title clickable', title: d.title, onclick: () => openViewer(i) },
@@ -321,7 +374,29 @@ async function main() {
     load();
   });
 
+  const toggle = iconButton('select', t('popup.select'), () => setSelecting(!selecting), 'ghost');
+  toggle.id = 'select-toggle';
+  $('#select-slot').replaceWith(toggle);
+  $('#select-all').addEventListener('click', () => {
+    const shown = items.filter((i) => (filter === 'video' ? isVideo(i) : !isVideo(i))).filter(selectable);
+    const allOn = shown.every((i) => selected.has(i.key));
+    for (const i of shown) allOn ? selected.delete(i.key) : selected.add(i.key);
+    render();
+  });
+
   $('#all').addEventListener('click', async () => {
+    if (selecting) {
+      const keys = items.filter((i) => selected.has(i.key)).map((i) => i.key); // list order
+      $('#all').disabled = true;
+      setStatus(t('popup.starting_n', { n: keys.length }));
+      const r = await send({ type: 'downloadMany', keys, selected: true, quality: ytQuality }).catch((e) => ({ error: String(e) }));
+      if (r.error) setStatus(t('popup.error', { err: tErr(r.error) }));
+      else if (r.errors.length) setStatus(t('popup.failed_n', { n: r.started, f: r.errors.length, err: tErr(r.errors[0]) }));
+      else setStatus(t('popup.started_n', { n: r.started }));
+      setSelecting(false);
+      load();
+      return;
+    }
     const want = items.filter((i) => (filter === 'video' ? isVideo(i) : !isVideo(i)))
       .filter((i) => i.kind === 'video' || i.kind === 'image');
     $('#all').disabled = true;

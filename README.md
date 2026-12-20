@@ -101,6 +101,7 @@ HLS streams open a downloader tab that fetches all segments (6 at a time), decry
 
 ## history and settings
 
+- **Pick several:** the list-check icon next to **download all** adds checkboxes. Tick what you want (shift-click selects a range, **all** / **none** toggles everything), then press **download n selected**. Unlike download all, this also includes streams and YouTube items (in the quality picked in the dropdown).
 - After a download, the button turns into **saved ✓**. Click it to open the file. Next to it: the folder icon shows it in its folder, ↻ downloads it again (for YouTube/yt-dlp items in the quality picked in the dropdown). Filenames end in the resolution, e.g. `_1080p`.
 - When you download something again, unigrb asks whether to **replace** the version you already have (e.g. the 480p file) or **keep both**. Tick "remember my decision" to stop the question; change it later in settings.
 - The ⚙ button in the popup opens **settings**:
