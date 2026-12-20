@@ -328,7 +328,7 @@ function render() {
           title: can ? '' : t('popup.not_selectable'), onclick: (e) => pick(i, shown, e) })
         : null;
       // Select mode: a click anywhere on the row ticks it, except on buttons, links,
-      // the checkbox itself and the preview (thumbnail, title).
+      // the checkbox itself and the thumbnail (preview).
       const onRow = (e) => {
         if (!selecting || !can || e.target.closest('button, a, select, input, label, .clickable')) return;
         pick(i, shown, e);
@@ -337,7 +337,7 @@ function render() {
         box,
         thumb,
         el('div', { class: 'info' },
-          el('div', { class: 'title clickable', title: d.title, onclick: () => openViewer(i) },
+          el('div', { class: 'title', title: d.title },
             i.onScreen ? el('span', { class: 'dot', title: t('item.on_screen') }) : null, d.title),
           d.sub ? el('div', { class: 'sub', title: d.sub }, d.sub) : null,
           el('div', { class: 'meta' },

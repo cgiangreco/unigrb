@@ -24,6 +24,7 @@ body {
   font: 14px/1.45 "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   display: grid;
   grid-template-rows: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr); /* long titles shorten with … instead of widening the page */
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
@@ -51,10 +52,10 @@ header {
   white-space: nowrap;
 }
 .counter:empty { display: none; }
-.info { flex: 1; min-width: 0; }
+.info { flex: 1; min-width: 0; overflow: hidden; }
 .title { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sub { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.actions { display: flex; gap: 8px; }
+.actions { display: flex; gap: 8px; flex: none; }
 
 button, .button {
   font: inherit;
