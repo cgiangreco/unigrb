@@ -264,7 +264,7 @@ footer:empty { display: none; }
 /* replace / keep both dialog */
 .overlay {
   position: fixed; inset: 0; z-index: 10;
-  display: grid; place-items: center; padding: 18px;
+  display: grid; place-items: center; padding: 28px 18px;
   background: rgb(10 6 24 / .45);
   backdrop-filter: blur(2px);
   animation: fade .12s ease-out;

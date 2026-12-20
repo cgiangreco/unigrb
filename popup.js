@@ -81,6 +81,7 @@ async function redownload(i, select, h) {
 function askConflict(res, done) {
   const close = () => {
     overlay.remove();
+    document.body.style.minHeight = '';
     document.removeEventListener('keydown', onKey);
   };
   const onKey = (e) => {
@@ -107,6 +108,8 @@ function askConflict(res, done) {
   );
   document.addEventListener('keydown', onKey);
   document.body.append(overlay);
+  // The popup is only as tall as its content; a short list would cut the dialog off.
+  document.body.style.minHeight = overlay.firstChild.offsetHeight + 56 + 'px';
   replaceBtn.focus();
 }
 
