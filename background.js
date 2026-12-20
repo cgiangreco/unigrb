@@ -424,8 +424,9 @@ async function download(item, opts = {}) {
     return { opened: true };
   }
   const filename = baseNameFor(item) + '.' + extFor(item);
-  // Several at once: no "save as" dialog per file (the browser can only show one at a
-  // time and cancels the rest). Single downloads follow the browser's setting.
+  // Several at once: ask for no "save as" dialog per file. Firefox honours that; Chromium
+  // browsers still show it when "ask where to save" is on, so downloadMany also waits
+  // for each dialog to be answered before starting the next.
   const extra = opts.many ? { saveAs: false } : {};
   let id;
   try {
@@ -521,8 +522,55 @@ async function retryOnce(downloadId, error) {
   }
 }
 
+// Resolves once a download is past its "save as" dialog (or had none), was cancelled
+// there, or after a timeout, so several dialogs never pile up.
+const startWaiters = new Map();
+async function waitForStart(id, ms = 300000) {
+  const done = new Promise((resolve) => {
+    startWaiters.set(id, resolve);
+    setTimeout(() => {
+      if (startWaiters.delete(id)) resolve();
+    }, ms);
+  });
+  const [d] = await chrome.downloads.search({ id }).catch(() => []);
+  if (!d || d.filename || d.state !== 'in_progress') {
+    const w = startWaiters.get(id);
+    if (w) {
+      startWaiters.delete(id);
+      w();
+    }
+  }
+  return done;
+}
+function startedWaiter(id) {
+  const w = startWaiters.get(id);
+  if (w) {
+    startWaiters.delete(id);
+    w();
+  }
+}
+
+// Cancelled in the "save as" dialog: the browser just erases the download.
+chrome.downloads.onErased.addListener((id) => {
+  startedWaiter(id);
+  histUpdate((e) => e.downloadId === id && e.status === 'running', { status: 'cancelled' });
+});
+
+// Fix entries stuck at "running" (events missed, browser restarted): ask the browser.
+async function reconcileRunning() {
+  const { history = [] } = await chrome.storage.local.get('history');
+  const stale = history.filter((e) => e.status === 'running' && e.method === 'browser' && e.downloadId != null && Date.now() - e.at > 5000);
+  for (const e of stale.slice(0, 50)) {
+    const [d] = await chrome.downloads.search({ id: e.downloadId }).catch(() => [null]);
+    if (!d) await histUpdate((x) => x.id === e.id, { status: 'cancelled' });
+    else if (d.state === 'complete') await histUpdate((x) => x.id === e.id, { status: 'complete', file: d.filename || e.file });
+    else if (d.state === 'interrupted') await histUpdate((x) => x.id === e.id, { status: d.error === 'USER_CANCELED' ? 'cancelled' : 'error', error: d.error });
+  }
+}
+
 // Track browser downloads to completion (or failure) and remember the real path.
 chrome.downloads.onChanged.addListener((d) => {
+  if (d.filename || d.state) startedWaiter(d.id);
   const patch = {};
   if (d.filename && d.filename.current) patch.file = d.filename.current;
   if (d.state && d.state.current === 'complete') patch.status = 'complete';
@@ -532,7 +580,7 @@ chrome.downloads.onChanged.addListener((d) => {
       retryOnce(d.id, error);
       return;
     }
-    patch.status = 'error';
+    patch.status = error === 'USER_CANCELED' ? 'cancelled' : 'error';
     patch.error = error;
   }
   if (Object.keys(patch).length) {
@@ -778,6 +826,7 @@ async function handle(msg, sender) {
   switch (msg.type) {
     case 'list': {
       await loadJobs();
+      await reconcileRunning();
       const byKey = latestJobs();
       const items = s ? sortedItems(s) : [];
       const { history = [] } = await chrome.storage.local.get('history');
@@ -849,8 +898,9 @@ async function handle(msg, sender) {
         if (!item || item.kind === 'dash' || item.drm) continue;
         if (!msg.selected && (item.kind === 'hls' || item.kind === 'ytdlp')) continue;
         try {
-          await download(item, { quality: msg.quality, tabId: msg.tabId, many: true });
+          const r = await download(item, { quality: msg.quality, tabId: msg.tabId, many: true });
           started++;
+          if (r && r.id != null) await waitForStart(r.id); // one save dialog at a time
           await new Promise((r) => setTimeout(r, 120)); // be gentle with the site
         } catch (e) {
           errors.push(String((e && e.message) || e));
