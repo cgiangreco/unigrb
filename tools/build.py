@@ -93,7 +93,8 @@ def add_release(ver):
     if not any(u["version"] == ver for u in updates):
         updates.append({
             "version": ver,
-            "update_link": f"https://github.com/{REPO}/releases/download/v{ver}/unigrb-{ver}.xpi",
+            # Release tags are the bare version (1.6.8), the signed file unigrb-<ver>-firefox.xpi.
+            "update_link": f"https://github.com/{REPO}/releases/download/{ver}/unigrb-{ver}-firefox.xpi",
         })
     with open(path, "w") as fh:
         json.dump(data, fh, indent=2)
