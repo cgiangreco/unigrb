@@ -371,6 +371,8 @@
       [MSG]: true,
       frameThumb: {
         thumb,
+        // The playing file's address; a blob: (hls.js/MSE player) means a stream.
+        src: v && /^https?:/.test(v.currentSrc || '') ? v.currentSrc : undefined,
         width: v ? v.videoWidth : undefined,
         height: v ? v.videoHeight : undefined,
         duration: v && Number.isFinite(v.duration) && v.duration > 0 ? Math.round(v.duration) : undefined,
@@ -443,9 +445,15 @@
 
   const doneScripts = new WeakSet();
 
-  function considerSrc(src, poster) {
+  function considerSrc(src, poster, v) {
     if (!src || src.startsWith('blob:') || src.startsWith('data:')) return;
-    emit({ source: 'page', kind: kindOf(src), url: src, thumb: poster || undefined });
+    emit({ source: 'page', kind: kindOf(src), url: src, thumb: poster || undefined, preview: v && isPreview(v, src) ? true : undefined });
+  }
+
+  // Hover previews on video sites: small, looping, muted, no controls.
+  function isPreview(v, src) {
+    if (/[/_.-](preview|thumbs?|teaser|trailer)[/_.-]/i.test(src)) return true;
+    return v.loop && v.muted && !v.controls && (v.clientWidth || 0) < 520;
   }
 
   function scanDom() {
@@ -457,8 +465,8 @@
     }
     if (NO_GENERIC) return;
     for (const v of document.querySelectorAll('video')) {
-      considerSrc(v.currentSrc || v.getAttribute('src') && v.src, v.poster);
-      for (const so of v.querySelectorAll('source')) considerSrc(so.src, v.poster);
+      considerSrc(v.currentSrc || v.getAttribute('src') && v.src, v.poster, v);
+      for (const so of v.querySelectorAll('source')) considerSrc(so.src, v.poster, v);
     }
     for (const m of document.querySelectorAll(
       'meta[property^="og:video"],meta[name^="og:video"],meta[name="twitter:player:stream"],meta[property="twitter:player:stream"]')) {

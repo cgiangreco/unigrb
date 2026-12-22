@@ -142,7 +142,7 @@ button.ghost:hover:not(:disabled) { color: var(--fg); }
   font-weight: 650;
   text-transform: lowercase;
 }
-.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .thumb .play {
   position: absolute;
   inset: 0;
@@ -301,3 +301,4 @@ html.popup, html.popup body { overflow: hidden; }
 .fold button { color: var(--muted); }
 .item.web-page { opacity: .55; }
 .item.web-page:hover { opacity: .85; }
+.badge.preview { background: transparent; border: 1px solid var(--line); color: var(--muted); }

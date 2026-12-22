@@ -9,6 +9,8 @@ const I18N = (() => {
     en: {
       'app.settings': 'settings',
       'popup.page': 'no results? yt-dlp this page',
+      'item.preview': 'preview',
+      'item.preview_tip': 'a short preview clip of the site, not the video itself',
       'popup.web_pages_show': 'show {n} that only give a web page',
       'popup.web_pages_hide': 'hide {n} that only give a web page',
       'popup.web_pages_tip': 'the site answers these with a web page instead of the video: they only work inside its player',
@@ -177,6 +179,8 @@ const I18N = (() => {
     de: {
       'app.settings': 'einstellungen',
       'popup.page': 'nichts gefunden? seite mit yt-dlp laden',
+      'item.preview': 'vorschau',
+      'item.preview_tip': 'ein kurzer vorschauclip der seite, nicht das video selbst',
       'popup.web_pages_show': '{n} zeigen, die nur eine webseite liefern',
       'popup.web_pages_hide': '{n} ausblenden, die nur eine webseite liefern',
       'popup.web_pages_tip': 'die seite schickt hier eine webseite statt des videos: sie funktionieren nur in ihrem player',
@@ -345,6 +349,8 @@ const I18N = (() => {
     fr: {
       'app.settings': 'paramètres',
       'popup.page': 'aucun résultat ? yt-dlp sur cette page',
+      'item.preview': 'aperçu',
+      'item.preview_tip': "un court extrait d'aperçu du site, pas la vidéo elle-même",
       'popup.web_pages_show': "afficher les {n} qui ne donnent qu'une page web",
       'popup.web_pages_hide': "masquer les {n} qui ne donnent qu'une page web",
       'popup.web_pages_tip': 'le site renvoie une page web au lieu de la vidéo : ils ne marchent que dans son lecteur',
@@ -513,6 +519,8 @@ const I18N = (() => {
     es: {
       'app.settings': 'ajustes',
       'popup.page': '¿sin resultados? yt-dlp en esta página',
+      'item.preview': 'vista previa',
+      'item.preview_tip': 'un clip corto de vista previa del sitio, no el vídeo en sí',
       'popup.web_pages_show': 'mostrar {n} que solo dan una página web',
       'popup.web_pages_hide': 'ocultar {n} que solo dan una página web',
       'popup.web_pages_tip': 'el sitio responde con una página web en vez del vídeo: solo funcionan dentro de su reproductor',
@@ -681,6 +689,8 @@ const I18N = (() => {
     it: {
       'app.settings': 'impostazioni',
       'popup.page': 'nessun risultato? yt-dlp su questa pagina',
+      'item.preview': 'anteprima',
+      'item.preview_tip': 'una breve clip di anteprima del sito, non il video vero e proprio',
       'popup.web_pages_show': 'mostra {n} che danno solo una pagina web',
       'popup.web_pages_hide': 'nascondi {n} che danno solo una pagina web',
       'popup.web_pages_tip': 'il sito risponde con una pagina web invece del video: funzionano solo nel suo player',
@@ -849,6 +859,8 @@ const I18N = (() => {
     pt: {
       'app.settings': 'configurações',
       'popup.page': 'sem resultados? yt-dlp nesta página',
+      'item.preview': 'prévia',
+      'item.preview_tip': 'um clipe curto de prévia do site, não o vídeo em si',
       'popup.web_pages_show': 'mostrar {n} que só dão uma página web',
       'popup.web_pages_hide': 'ocultar {n} que só dão uma página web',
       'popup.web_pages_tip': 'o site responde com uma página web em vez do vídeo: só funcionam dentro do player dele',
@@ -1017,6 +1029,8 @@ const I18N = (() => {
     nl: {
       'app.settings': 'instellingen',
       'popup.page': 'geen resultaten? yt-dlp op deze pagina',
+      'item.preview': 'voorbeeld',
+      'item.preview_tip': 'een kort voorbeeldfragment van de site, niet de video zelf',
       'popup.web_pages_show': '{n} tonen die alleen een webpagina geven',
       'popup.web_pages_hide': '{n} verbergen die alleen een webpagina geven',
       'popup.web_pages_tip': 'de site antwoordt met een webpagina in plaats van de video: ze werken alleen in de speler van de site',
@@ -1185,6 +1199,8 @@ const I18N = (() => {
     pl: {
       'app.settings': 'ustawienia',
       'popup.page': 'brak wyników? yt-dlp na tej stronie',
+      'item.preview': 'podgląd',
+      'item.preview_tip': 'krótki klip podglądu strony, a nie sam film',
       'popup.web_pages_show': 'pokaż {n}, które dają tylko stronę',
       'popup.web_pages_hide': 'ukryj {n}, które dają tylko stronę',
       'popup.web_pages_tip': 'strona odpowiada stroną internetową zamiast filmu: działają tylko w jej odtwarzaczu',
@@ -1353,6 +1369,8 @@ const I18N = (() => {
     tr: {
       'app.settings': 'ayarlar',
       'popup.page': 'sonuç yok mu? bu sayfayı yt-dlp ile indir',
+      'item.preview': 'önizleme',
+      'item.preview_tip': 'sitenin kısa bir önizleme klibi, videonun kendisi değil',
       'popup.web_pages_show': 'yalnızca web sayfası veren {n} öğeyi göster',
       'popup.web_pages_hide': 'yalnızca web sayfası veren {n} öğeyi gizle',
       'popup.web_pages_tip': 'site bunlara video yerine web sayfasıyla yanıt veriyor: yalnızca kendi oynatıcısında çalışıyorlar',
@@ -1521,6 +1539,8 @@ const I18N = (() => {
     ru: {
       'app.settings': 'настройки',
       'popup.page': 'ничего не нашлось? yt-dlp для этой страницы',
+      'item.preview': 'превью',
+      'item.preview_tip': 'короткий ролик-превью сайта, а не само видео',
       'popup.web_pages_show': 'показать {n}, которые дают только веб-страницу',
       'popup.web_pages_hide': 'скрыть {n}, которые дают только веб-страницу',
       'popup.web_pages_tip': 'сайт отвечает на них веб-страницей вместо видео: они работают только в его плеере',
@@ -1689,6 +1709,8 @@ const I18N = (() => {
     ja: {
       'app.settings': '設定',
       'popup.page': '見つからない？このページを yt-dlp で',
+      'item.preview': 'プレビュー',
+      'item.preview_tip': 'サイトの短いプレビュー動画で、本編ではありません',
       'popup.web_pages_show': 'ウェブページしか返さない {n} 件を表示',
       'popup.web_pages_hide': 'ウェブページしか返さない {n} 件を隠す',
       'popup.web_pages_tip': 'サイトが動画ではなくウェブページを返します（サイトのプレーヤー内でのみ動作します）',
@@ -1857,6 +1879,8 @@ const I18N = (() => {
     zh: {
       'app.settings': '设置',
       'popup.page': '没找到？用 yt-dlp 下载此页',
+      'item.preview': '预览',
+      'item.preview_tip': '网站的短预览片段，不是视频本身',
       'popup.web_pages_show': '显示 {n} 个只返回网页的条目',
       'popup.web_pages_hide': '隐藏 {n} 个只返回网页的条目',
       'popup.web_pages_tip': '网站对这些返回的是网页而不是视频：只能在它自己的播放器里播放',
@@ -2025,6 +2049,8 @@ const I18N = (() => {
     ko: {
       'app.settings': '설정',
       'popup.page': '결과가 없나요? 이 페이지를 yt-dlp로',
+      'item.preview': '미리보기',
+      'item.preview_tip': '사이트의 짧은 미리보기 클립이에요, 영상 자체가 아니에요',
       'popup.web_pages_show': '웹페이지만 주는 {n}개 보기',
       'popup.web_pages_hide': '웹페이지만 주는 {n}개 숨기기',
       'popup.web_pages_tip': '사이트가 영상 대신 웹페이지로 응답해요: 사이트 플레이어 안에서만 재생돼요',
@@ -2192,6 +2218,8 @@ const I18N = (() => {
     ar: {
       'app.settings': 'الإعدادات',
       'popup.page': 'لا نتائج؟ نزّل الصفحة بـ yt-dlp',
+      'item.preview': 'معاينة',
+      'item.preview_tip': 'مقطع معاينة قصير من الموقع، وليس الفيديو نفسه',
       'popup.web_pages_show': 'إظهار {n} لا تعطي إلا صفحة ويب',
       'popup.web_pages_hide': 'إخفاء {n} لا تعطي إلا صفحة ويب',
       'popup.web_pages_tip': 'يرد الموقع على هذه بصفحة ويب بدلًا من الفيديو: تعمل فقط داخل مشغّله',

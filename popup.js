@@ -345,6 +345,7 @@ function render() {
           d.sub ? el('div', { class: 'sub', title: d.sub }, d.sub) : null,
           el('div', { class: 'meta' },
             el('span', { class: 'badge' }, i.source === 'network' ? kindLabel(i) : i.source || 'page'),
+            i.preview ? el('span', { class: 'badge preview', title: t('item.preview_tip') }, t('item.preview')) : null,
             d.meta),
         ),
         el('div', { class: 'actions' },
@@ -367,7 +368,7 @@ function render() {
 // Reusing each thumbnail keeps images from reloading and blinking.
 const thumbs = new Map(); // item key -> { src, node }
 function thumbOf(i) {
-  const src = (i.thumb || '') + '|' + i.kind;
+  const src = (i.thumb || '') + '|' + (i.thumbVideo || '') + '|' + i.kind;
   const have = thumbs.get(i.key);
   if (have && have.src === src) return have.node;
   const node = thumbFor(i);

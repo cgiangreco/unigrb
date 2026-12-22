@@ -84,6 +84,14 @@ function thumbFor(i, cls = 'thumb') {
     const img = el('img', { src: i.thumb, alt: '', referrerPolicy: 'no-referrer', loading: 'lazy', decoding: 'async' });
     img.addEventListener('error', () => box.replaceChildren(kindLabel(i)));
     box.append(img);
+  } else if (i.thumbVideo) {
+    // A site's hover preview: plays like a GIF, always muted.
+    const v = el('video', { src: i.thumbVideo, muted: true, loop: true, autoplay: true, playsInline: true, preload: 'auto', disablePictureInPicture: true });
+    v.muted = true;
+    v.volume = 0;
+    v.addEventListener('volumechange', () => { if (!v.muted) v.muted = true; });
+    v.addEventListener('error', () => box.replaceChildren(kindLabel(i)));
+    box.append(v);
   } else {
     box.append(kindLabel(i));
   }

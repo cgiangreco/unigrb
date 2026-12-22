@@ -13,7 +13,7 @@ const MAX_ITEMS_PER_TAB = 3000;
 
 const STR_FIELDS = ['source', 'title', 'user', 'code', 'id', 'caption', 'thumb', 'quality', 'mime', 'referer', 'fp'];
 const NUM_FIELDS = ['takenAt', 'index', 'count', 'width', 'height', 'duration', 'size', 'variants', 'frameId'];
-const BOOL_FIELDS = ['drm'];
+const BOOL_FIELDS = ['drm', 'preview'];
 
 // ---------- state (mirrored to storage.session so it survives worker restarts) ----------
 
@@ -152,9 +152,14 @@ function onVisible(tabId, frameId, tokens) {
 }
 
 // Entries without a thumbnail get the one their frame reported (see extractor.js).
+// Only to the entry that is actually playing: the file with that address, or, for a
+// stream player (blob: address), stream entries. Never to other clips of the frame
+// (hover previews would get the main video's length).
 function giveFrameThumb(s, it) {
   const f = s.frameThumbs && s.frameThumbs[it.frameId];
-  if (!f || it.thumb || !(it.kind === 'hls' || it.kind === 'video' || it.kind === 'dash')) return false;
+  if (!f || it.thumb) return false;
+  const match = f.src ? keyOf(f.src) === it.key : it.kind === 'hls' || it.kind === 'dash';
+  if (!match) return false;
   it.thumb = f.thumb;
   if (!it.width && f.width) it.width = f.width;
   if (!it.height && f.height) it.height = f.height;
@@ -1028,13 +1033,41 @@ function sortedItems(s) {
     return { ...i, filename: baseNameFor(i), onScreen: vp !== Infinity, vp };
   });
   items.sort((a, b) =>
-    a.vp - b.vp
+    (a.preview ? 1 : 0) - (b.preview ? 1 : 0) // hover previews after the real videos
+    || a.vp - b.vp
     || (b.vp === Infinity ? (b.seenAt || 0) - (a.seenAt || 0) : 0)
     || (a.code && a.code === b.code ? (a.index || 0) - (b.index || 0) : 0)
     || (a.seenPos ?? 0) - (b.seenPos ?? 0)
     || (b.seq || b.detectedAt || 0) - (a.seq || a.detectedAt || 0));
   for (const i of items) delete i.vp;
+  linkPreviews(items);
   return items;
+}
+
+// Hover previews (tiny silent clips) as moving thumbnails: for themselves, and for the
+// video with the same name (abc123_preview.webm -> abc123.mp4).
+function nameStem(url) {
+  const n = lastSeg(url).toLowerCase()
+    .replace(/\.[a-z0-9]{2,5}$/i, '')
+    .replace(/(^|[_.\-\s])(preview|thumbs?|teaser|trailer|hover|small|mini|\d{3,4}p)(?=$|[_.\-\s])/g, '$1')
+    .replace(/[_.\-\s]+/g, '');
+  return n.length >= 4 && !/^(video|index|master|playlist|media|stream)$/.test(n) ? n : '';
+}
+
+function linkPreviews(items) {
+  const byStem = new Map();
+  for (const i of items) {
+    if (!i.preview || i.kind !== 'video') continue;
+    if (!i.thumb) i.thumbVideo = i.url;
+    const st = nameStem(i.url);
+    if (st && !byStem.has(st)) byStem.set(st, i.url);
+  }
+  if (!byStem.size) return;
+  for (const i of items) {
+    if (i.preview || i.thumb) continue;
+    const p = byStem.get(nameStem(i.url)) || (i.title && byStem.get(nameStem('x:/' + i.title)));
+    if (p) i.thumbVideo = p;
+  }
 }
 
 // ---------- messages ----------
@@ -1076,7 +1109,8 @@ async function handle(msg, sender) {
     const thumb = String(msg.thumb || '');
     if (!/^https?:\/\//i.test(thumb) && !/^data:image\/jpeg;base64,/.test(thumb)) return null;
     const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : undefined);
-    onFrameThumb(sender.tab.id, sender.frameId || 0, { thumb, width: num(msg.width), height: num(msg.height), duration: num(msg.duration) });
+    const src = /^https?:\/\//i.test(String(msg.src || '')) ? String(msg.src) : undefined;
+    onFrameThumb(sender.tab.id, sender.frameId || 0, { thumb, src, width: num(msg.width), height: num(msg.height), duration: num(msg.duration) });
     return null;
   }
   if (msg.type === 'visible') {
