@@ -80,9 +80,9 @@ function kindLabel(i) {
 
 function thumbFor(i, cls = 'thumb') {
   const box = el('div', { class: cls });
-  // Order: the site's moving preview, the image (then thumbAlt), the text label.
+  // Order: the site's moving preview, the images (i.thumbs, in turn), the text label.
   const showImage = () => {
-    const srcs = [i.thumb, i.thumbAlt].filter(Boolean);
+    const srcs = (i.thumbs && i.thumbs.length ? [...i.thumbs] : [i.thumb]).filter(Boolean);
     if (!srcs.length) return box.replaceChildren(kindLabel(i));
     const img = el('img', { src: srcs.shift(), alt: '', referrerPolicy: 'no-referrer', loading: 'lazy', decoding: 'async' });
     img.addEventListener('error', () => (srcs.length ? (img.src = srcs.shift()) : box.replaceChildren(kindLabel(i))));

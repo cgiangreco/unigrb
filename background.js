@@ -108,6 +108,10 @@ function normalize(raw) {
   for (const f of BOOL_FIELDS) if (typeof raw[f] === 'boolean') out[f] = raw[f];
   // Thumbnails: web addresses, or a small snapshot the page took of its playing video.
   if (out.thumb && !/^https?:\/\//i.test(out.thumb) && !/^data:image\/(jpeg|png|webp);base64,/i.test(out.thumb)) delete out.thumb;
+  if (out.thumb && out.thumb.startsWith('data:')) {
+    out.frame = out.thumb; // a snapshot: only a fallback, never ahead of the site's own thumbnail
+    delete out.thumb;
+  }
   return out;
 }
 
@@ -158,10 +162,10 @@ function onVisible(tabId, frameId, tokens) {
 // (hover previews would get the main video's length).
 function giveFrameThumb(s, it) {
   const f = s.frameThumbs && s.frameThumbs[it.frameId];
-  if (!f || it.thumb) return false;
+  if (!f || it.frame) return false;
   const match = f.src ? keyOf(f.src) === it.key : it.kind === 'hls' || it.kind === 'dash';
   if (!match) return false;
-  it.thumb = f.thumb;
+  it.frame = f.thumb;
   if (!it.width && f.width) it.width = f.width;
   if (!it.height && f.height) it.height = f.height;
   if (!it.duration && f.duration) it.duration = f.duration;
@@ -327,9 +331,9 @@ const grabbing = new Set(); // url keys being grabbed
 const grabsPerTab = new Map(); // tab -> frames asked for since the page loaded
 
 function queueFrameGrab(tabId, it) {
-  if (it.thumb || it.drm || it.preview || grabbing.has(it.key) || !(it.kind === 'hls' || it.kind === 'video')) return;
+  if (it.frame || it.drm || it.preview || grabbing.has(it.key) || !(it.kind === 'hls' || it.kind === 'video')) return;
   if (grabCache.has(it.key)) {
-    it.thumb = grabCache.get(it.key);
+    it.frame = grabCache.get(it.key);
     return;
   }
   const n = grabsPerTab.get(tabId) || 0;
@@ -342,13 +346,13 @@ function queueFrameGrab(tabId, it) {
 async function grabFrame(tabId, key) {
   const it = state.get(tabId) && state.get(tabId).items[key];
   // Also on pages with their own thumbnail: that one may only load on the site itself,
-  // and the frame is the fallback (thumbAlt) in the popup.
-  if (!it || it.thumb || it.webPage || !(await helperAvailable())) return;
+  // and the frame is the last fallback in the popup (see the thumbnail order in sortedItems).
+  if (!it || it.frame || it.webPage || !(await helperAvailable())) return;
   const referer = it.kind === 'hls' || it.needsReferer ? refererFor(it) : '';
   const r = await helperRequest({ cmd: 'thumb', url: it.url, referer, ua: navigator.userAgent });
   const cur = state.get(tabId) && state.get(tabId).items[key];
-  if (!cur || cur.thumb || !r || typeof r.thumb !== 'string' || !/^data:image\/jpeg;base64,/.test(r.thumb) || r.thumb.length > 40000) return;
-  cur.thumb = r.thumb;
+  if (!cur || cur.frame || !r || typeof r.thumb !== 'string' || !/^data:image\/jpeg;base64,/.test(r.thumb) || r.thumb.length > 40000) return;
+  cur.frame = r.thumb;
   grabCache.set(key, r.thumb);
   if (grabCache.size > 200) grabCache.delete(grabCache.keys().next().value);
   save(tabId);
@@ -1219,15 +1223,16 @@ function sortedItems(s) {
   for (const i of items) delete i.vp;
   bestQualityOnly(items);
   linkPreviews(items, !!s.pageThumb);
-  // A page about one video: its own thumbnail for the entries that have none.
-  // It comes first: made to be shown anywhere, while players' cover images often
-  // only load on the site itself (the popup falls back to it, thumbAlt).
-  if (s.pageThumb) {
-    for (const i of items) {
-      if (i.preview || i.webPage || !(i.kind === 'hls' || i.kind === 'video')) continue;
-      if (i.thumb && i.thumb !== s.pageThumb) i.thumbAlt = i.thumb;
-      i.thumb = s.pageThumb;
-    }
+  // Thumbnails in a fixed order, each one the fallback for the one before (the popup
+  // tries them in turn): the entry's own from the site (page data, the player's cover),
+  // the page's thumbnail on a page about one video, then a frame (the playing video's
+  // snapshot, or the helper's). Frames never push out the site's own.
+  for (const i of items) {
+    const page = s.pageThumb && !i.preview && !i.webPage && (i.kind === 'hls' || i.kind === 'video') ? s.pageThumb : null;
+    const list = [...new Set([i.thumb, page, i.frame].filter(Boolean))];
+    if (!list.length) continue;
+    i.thumbs = list;
+    i.thumb = list[0];
   }
   return items;
 }
@@ -1280,7 +1285,7 @@ function bestQualityOnly(items) {
     list.sort((a, b) => (a.webPage ? 1 : 0) - (b.webPage ? 1 : 0) || b._res - a._res);
     const keep = list[0];
     for (const other of list.slice(1)) {
-      for (const f of ['thumb', 'duration', 'title', 'user']) if (keep[f] == null && other[f] != null) keep[f] = other[f];
+      for (const f of ['thumb', 'frame', 'duration', 'title', 'user']) if (keep[f] == null && other[f] != null) keep[f] = other[f];
       drop.add(other);
     }
     keep.qualities = list.length;
