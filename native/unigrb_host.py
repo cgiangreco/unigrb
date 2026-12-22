@@ -12,8 +12,10 @@ Commands (from the extension):
   {"cmd": "cancel", "job": id}
   {"cmd": "open", "path": p, "req": n}              opens a downloaded file -> {"type": "reply", ...}
   {"cmd": "reveal", "path": p, "req": n}            opens its folder in the file manager
+  {"cmd": "thumb", "url": u, "referer": r, "req": n}  one JPEG frame via ffmpeg -> {"type": "reply", "thumb": dataurl}
 """
 
+import base64
 import glob
 import json
 import os
@@ -329,6 +331,36 @@ def xdg_open(target):
                      start_new_session=True, env=ENV)
 
 
+thumb_slots = threading.Semaphore(2)
+
+
+def thumbnail(url, referer, user_agent):
+    """One small JPEG frame (about 1 s in) of a stream or video file, via ffmpeg."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return {"error": "ffmpeg not found"}
+    headers = ""
+    if referer:
+        origin = re.match(r"^https?://[^/]+", referer).group(0)
+        headers = f"Referer: {referer}\r\nOrigin: {origin}\r\n"
+    base = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin"]
+    if headers:
+        base += ["-headers", headers]
+    if user_agent:
+        base += ["-user_agent", user_agent]
+    out = ["-frames:v", "1", "-vf", "scale=240:-2", "-q:v", "7", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1"]
+    with thumb_slots:
+        for seek in (["-ss", "1"], []):  # very short clips: take the first frame
+            try:
+                r = subprocess.run(base + seek + ["-i", url] + out, capture_output=True, timeout=12, env=ENV)
+            except subprocess.TimeoutExpired:
+                return {"error": "timeout"}
+            if r.returncode == 0 and r.stdout[:2] == b"\xff\xd8":
+                data = "data:image/jpeg;base64," + base64.b64encode(r.stdout).decode("ascii")
+                return {"thumb": data} if len(data) <= 40000 else {"error": "too big"}
+        return {"error": (r.stderr.decode("utf-8", "replace").strip().splitlines() or ["failed"])[-1][:200]}
+
+
 def open_or_reveal(path, reveal):
     """Open a downloaded file (or its folder). Returns a reply dict."""
     target = inside_downloads(path)
@@ -400,6 +432,18 @@ def main():
         elif cmd in ("open", "reveal"):
             reply = open_or_reveal(str(msg.get("path", "")), cmd == "reveal")
             send({"type": "reply", "req": msg.get("req"), **reply})
+        elif cmd == "thumb":
+            url = str(msg.get("url", ""))
+            referer = str(msg.get("referer") or "")
+            ua = str(msg.get("ua") or "")[:400]
+            req = msg.get("req")
+            if not re.match(r"^https?://\S+$", url):
+                send({"type": "reply", "req": req, "error": "invalid request"})
+                continue
+            if not re.match(r"^https?://[^\s/]+(/\S*)?$", referer):
+                referer = ""
+            ua = re.sub(r"[\r\n]", "", ua)
+            threading.Thread(target=lambda u=url, rf=referer, a=ua, q=req: send({"type": "reply", "req": q, **thumbnail(u, rf, a)}), daemon=True).start()
         elif cmd == "delete":
             send({"type": "reply", "req": msg.get("req"), **delete_file(str(msg.get("path", "")))})
     # Browser closed the connection (browser closed, unigrb reloaded or updated): nobody

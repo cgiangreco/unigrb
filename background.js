@@ -71,6 +71,7 @@ async function flushSave() {
 }
 
 function clearTab(tabId) {
+  grabsPerTab.delete(tabId);
   if (!state.has(tabId)) return;
   state.delete(tabId);
   save(tabId);
@@ -230,6 +231,7 @@ function addItems(tabId, items, meta = {}) {
     s.items[it.key] = it;
     changed = true;
     queueWebPageCheck(tabId, it);
+    queueFrameGrab(tabId, it);
   }
   const keys = Object.keys(s.items);
   if (keys.length > MAX_ITEMS_PER_TAB) {
@@ -275,6 +277,38 @@ function allowReferer(it) {
     }],
   })).catch((e) => console.warn('unigrb: referer rule', e));
   return refQueue;
+}
+
+// Streams and files without a thumbnail: with the helper, ffmpeg takes one frame.
+// A few seconds' wait first, so a snapshot from the playing player can come first.
+const grabCache = new Map(); // url key -> frame (kept across page reloads, newest 200)
+const grabbing = new Set(); // url keys being grabbed
+const grabsPerTab = new Map(); // tab -> frames asked for since the page loaded
+
+function queueFrameGrab(tabId, it) {
+  if (it.thumb || it.drm || it.preview || grabbing.has(it.key) || !(it.kind === 'hls' || it.kind === 'video')) return;
+  if (grabCache.has(it.key)) {
+    it.thumb = grabCache.get(it.key);
+    return;
+  }
+  const n = grabsPerTab.get(tabId) || 0;
+  if (n >= 15) return;
+  grabsPerTab.set(tabId, n + 1);
+  grabbing.add(it.key);
+  setTimeout(() => grabFrame(tabId, it.key).catch(() => {}).finally(() => grabbing.delete(it.key)), 4000);
+}
+
+async function grabFrame(tabId, key) {
+  const it = state.get(tabId) && state.get(tabId).items[key];
+  if (!it || it.thumb || it.webPage || state.get(tabId).pageThumb || !(await helperAvailable())) return;
+  const referer = it.kind === 'hls' || it.needsReferer ? refererFor(it) : '';
+  const r = await helperRequest({ cmd: 'thumb', url: it.url, referer, ua: navigator.userAgent });
+  const cur = state.get(tabId) && state.get(tabId).items[key];
+  if (!cur || cur.thumb || !r || typeof r.thumb !== 'string' || !/^data:image\/jpeg;base64,/.test(r.thumb) || r.thumb.length > 40000) return;
+  cur.thumb = r.thumb;
+  grabCache.set(key, r.thumb);
+  if (grabCache.size > 200) grabCache.delete(grabCache.keys().next().value);
+  save(tabId);
 }
 
 // Some addresses only work inside the site's player: requested like a download (no
@@ -1087,6 +1121,10 @@ function sortedItems(s) {
     || (b.seq || b.detectedAt || 0) - (a.seq || a.detectedAt || 0));
   for (const i of items) delete i.vp;
   linkPreviews(items);
+  // A page about one video: its own thumbnail for the entries that have none.
+  if (s.pageThumb) {
+    for (const i of items) if (!i.thumb && !i.thumbVideo && !i.preview && (i.kind === 'hls' || i.kind === 'video')) i.thumb = s.pageThumb;
+  }
   return items;
 }
 
@@ -1147,6 +1185,17 @@ async function handle(msg, sender) {
           if (!tabState(tabId).hidden[it.key]) addItems(tabId, [it], meta);
         }
       })().catch((e) => console.warn('unigrb: playlist', e));
+    }
+    return null;
+  }
+  if (msg.type === 'pageThumb') {
+    if (!sender.tab || sender.tab.id < 0 || sender.frameId) return null;
+    const thumb = String(msg.thumb || '');
+    if (!/^https?:\/\//i.test(thumb) || thumb.length > 4096) return null;
+    const s = tabState(sender.tab.id);
+    if (s.pageThumb !== thumb) {
+      s.pageThumb = thumb;
+      save(sender.tab.id);
     }
     return null;
   }

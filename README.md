@@ -77,6 +77,7 @@ The helper isn't in the extension zips: get it from the repo (clone it, or **Sou
 
 - If YouTube asks to sign in ("confirm you're not a bot", age-restricted, private, members-only), it retries once with the cookies of the browser profile unigrb runs in, so being logged in to YouTube there helps.
 - Several YouTube downloads run one after another, not all at once, so YouTube doesn't flag them as a bot.
+- Streams and video files without a thumbnail get one frame as thumbnail through `ffmpeg` (if installed), unless the page has its own thumbnail for the video.
 - It uses the newest yt-dlp it finds (`/usr/bin`, `/usr/local/bin`, `~/.local/bin`) and only opens or deletes files inside your Downloads folder.
 
 ## privacy

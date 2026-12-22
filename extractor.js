@@ -456,8 +456,46 @@
     return v.loop && v.muted && !v.controls && (v.clientWidth || 0) < 520;
   }
 
+  // The page's own thumbnail for its video (what link previews show), only on pages
+  // about one video (og:type video.* or a VideoObject in the page data).
+  let pageThumbSent = '';
+  function pageThumb() {
+    let top = false;
+    try {
+      top = window.top === window;
+    } catch {
+      /* cross-origin frame */
+    }
+    if (!top || SITE !== 'page') return;
+    const meta = (sel) => {
+      const m = document.querySelector(sel);
+      return m ? m.getAttribute('content') : '';
+    };
+    let isVideoPage = /^video/i.test(meta('meta[property="og:type"]'));
+    let img = meta('meta[property="og:image"]') || meta('meta[name="og:image"]') || meta('meta[name="twitter:image"]') || meta('meta[property="twitter:image"]');
+    for (const sc of document.querySelectorAll('script[type="application/ld+json"]')) {
+      try {
+        const list = [].concat(JSON.parse(sc.textContent));
+        for (const o of list.flatMap((x) => (x && x['@graph']) || [x])) {
+          if (!o || !/VideoObject/.test([].concat(o['@type']).join(' '))) continue;
+          isVideoPage = true;
+          const t = [].concat(o.thumbnailUrl || o.thumbnail || [])[0];
+          const u = typeof t === 'string' ? t : t && (t.url || t.contentUrl);
+          if (u) img = u;
+        }
+      } catch {
+        /* not JSON */
+      }
+    }
+    const url = isVideoPage && img ? abs(img) : '';
+    if (!url || url === pageThumbSent) return;
+    pageThumbSent = url;
+    window.postMessage({ [MSG]: true, pageThumb: url }, '*');
+  }
+
   function scanDom() {
     if (!document.documentElement) return;
+    pageThumb();
     for (const s of document.querySelectorAll('script[type="application/json"],script[type="application/ld+json"]')) {
       if (doneScripts.has(s)) continue;
       doneScripts.add(s);
