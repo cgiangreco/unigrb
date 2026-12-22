@@ -257,6 +257,7 @@ function refererFor(it) {
   return /^https?:\/\//i.test(r) ? r : '';
 }
 
+// Only for files whose check showed they need it (needsReferer).
 function allowReferer(it) {
   const referer = refererFor(it);
   const url = it.url;
@@ -305,16 +306,26 @@ function pumpPageChecks() {
     const it = state.get(tabId) && state.get(tabId).items[key];
     if (!it) continue;
     pageChecking++;
-    allowReferer(it)
-      .then(() => servesWebPage(it.url))
-      .then((page) => {
-        const cur = state.get(tabId) && state.get(tabId).items[key];
-        if (page && cur && !cur.webPage) {
-          cur.webPage = true;
-          save(tabId);
-          updateBadge(tabId);
-        }
-      })
+    (async () => {
+      // First as before, without a referrer (many servers block foreign ones but allow
+      // none); only if that gives a web page, again with the page as referrer.
+      let page = await servesWebPage(it.url);
+      let needsReferer = false;
+      if (page && refererFor(it)) {
+        await allowReferer(it);
+        page = await servesWebPage(it.url);
+        needsReferer = !page;
+      }
+      const cur = state.get(tabId) && state.get(tabId).items[key];
+      if (!cur) return;
+      if (needsReferer) cur.needsReferer = true;
+      if (page) cur.webPage = true;
+      if (page || needsReferer) {
+        save(tabId);
+        updateBadge(tabId);
+      }
+    })()
+      .catch(() => {})
       .finally(() => {
         pageChecking--;
         pumpPageChecks();
@@ -327,7 +338,7 @@ async function servesWebPage(url) {
   const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
     const r = await fetch(url, {
-      credentials: 'include', cache: 'no-store', signal: ctrl.signal,
+      credentials: 'include', cache: 'no-store', referrerPolicy: 'no-referrer', signal: ctrl.signal,
     });
     const ct = (r.headers.get('content-type') || '').toLowerCase();
     if (/text\/html|application\/xhtml/.test(ct)) return true;
@@ -636,7 +647,7 @@ async function download(item, opts = {}) {
   const src = await tabInfo(opts.tabId);
   const priv = !!(src && src.incognito);
   if (priv && BROWSER === 'firefox') extra.incognito = true; // keeps it out of Firefox's download list
-  await allowReferer(item);
+  if (item.needsReferer) await allowReferer(item);
   let id;
   try {
     id = await chrome.downloads.download({ url: item.url, filename, conflictAction, ...extra });
@@ -1271,7 +1282,7 @@ async function handle(msg, sender) {
       for (const key of msg.keys || []) {
         const item = s && s.items[key];
         if (!item || (item.kind !== 'video' && item.kind !== 'image') || item.drm) continue;
-        await allowReferer(item);
+        if (item.needsReferer) await allowReferer(item);
         list.push({ url: item.url, path: baseNameFor(item) + '.' + extFor(item), source: item.source, user: item.user });
       }
       if (!list.length) throw new Error('err.not_found');
