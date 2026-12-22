@@ -362,7 +362,7 @@
   function frameThumb() {
     const v = playingVideo();
     const posterEl = document.querySelector('video[poster]');
-    const thumb = (v && v.poster && abs(v.poster)) || (v && v.currentTime > 0.5 && snapshot(v)) || (posterEl && abs(posterEl.poster));
+    const thumb = (v && v.poster && abs(v.poster)) || (v && v.currentTime > 0.2 && snapshot(v)) || (posterEl && abs(posterEl.poster));
     if (!thumb) return;
     const id = v ? (v.currentSrc || '') + '|' + v.poster : thumb; // once per video
     if (id === frameThumbSent) return;
@@ -379,7 +379,19 @@
       },
     }, '*');
   }
-  if (SITE === 'page') setInterval(frameThumb, 2000);
+  if (SITE === 'page') {
+    setInterval(frameThumb, 2000);
+    // As soon as a video shows a picture, not only at the next round.
+    let soon = 0;
+    const quick = () => {
+      if (!soon) soon = setTimeout(() => ((soon = 0), frameThumb()), 150);
+    };
+    document.addEventListener('loadeddata', quick, true);
+    document.addEventListener('playing', quick, true);
+    document.addEventListener('timeupdate', (e) => {
+      if (!frameThumbSent && e.target && e.target.currentTime > 0.5) quick();
+    }, true);
+  }
 
   // Playlists are small text files; don't read video segments as text.
   const PLAYLIST_CT = /mpegurl|text\/plain|octet-stream|^$/i;

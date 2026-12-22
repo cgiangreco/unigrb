@@ -325,7 +325,7 @@ async function openFilePage(item, opts = {}) {
 }
 
 // Streams and files without a thumbnail: with the helper, ffmpeg takes one frame.
-// A few seconds' wait first, so a snapshot from the playing player can come first.
+// Frames are only a fallback behind the site's own thumbnails (see sortedItems).
 const grabCache = new Map(); // url key -> frame (kept across page reloads, newest 200)
 const grabbing = new Set(); // url keys being grabbed
 const grabsPerTab = new Map(); // tab -> frames asked for since the page loaded
@@ -340,7 +340,9 @@ function queueFrameGrab(tabId, it) {
   if (n >= 15) return;
   grabsPerTab.set(tabId, n + 1);
   grabbing.add(it.key);
-  setTimeout(() => grabFrame(tabId, it.key).catch(() => {}).finally(() => grabbing.delete(it.key)), 4000);
+  // Right away (a short pause lets the page's own data arrive first); streams first,
+  // as ffmpeg needs longest for them.
+  setTimeout(() => grabFrame(tabId, it.key).catch(() => {}).finally(() => grabbing.delete(it.key)), it.kind === 'hls' ? 300 : 800);
 }
 
 async function grabFrame(tabId, key) {
