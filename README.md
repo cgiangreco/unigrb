@@ -85,6 +85,7 @@ unigrb collects nothing and sends nothing to the developer or any other server. 
 
 - the found-media list lives in the browser's session storage and is cleared when the tab navigates or closes
 - the download history and your settings live in the extension's local storage on your machine, and you can clear the history anytime in settings
+- downloads from private windows stay out of the history: unigrb only remembers them until the browser closes (Firefox also keeps them out of its own download list)
 - downloads go straight from the site to your Downloads folder
 - the yt-dlp helper runs locally; it only contacts the site of the video you asked it to download
 

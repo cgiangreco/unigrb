@@ -458,8 +458,12 @@ async function download(item, opts = {}) {
   }
   if (item.kind === 'hls') {
     // The stream page records the finished file in the history itself.
-    const job = { url: item.url, filename: baseNameFor(item), referer: item.referer || item.pageUrl || '', meta: histMeta(item), conflictAction, replaces };
-    await chrome.tabs.create({ url: chrome.runtime.getURL('hls.html') + '#' + encodeURIComponent(JSON.stringify(job)) });
+    const t = await tabInfo(opts.tabId);
+    const job = { url: item.url, filename: baseNameFor(item), referer: item.referer || item.pageUrl || '', meta: histMeta(item), conflictAction, replaces, private: !!(t && t.incognito) };
+    // The job stays out of the tab address (and so out of the browsing history).
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    await chrome.storage.session.set({ ['hls:' + id]: job });
+    await openPage('hls.html', id, opts.tabId);
     return { opened: true };
   }
   const filename = baseNameFor(item) + '.' + extFor(item);
@@ -467,6 +471,9 @@ async function download(item, opts = {}) {
   // browsers still show it when "ask where to save" is on, so downloadMany also waits
   // for each dialog to be answered before starting the next.
   const extra = opts.many ? { saveAs: false } : {};
+  const src = await tabInfo(opts.tabId);
+  const priv = !!(src && src.incognito);
+  if (priv && BROWSER === 'firefox') extra.incognito = true; // keeps it out of Firefox's download list
   let id;
   try {
     id = await chrome.downloads.download({ url: item.url, filename, conflictAction, ...extra });
@@ -474,7 +481,7 @@ async function download(item, opts = {}) {
     if (!/filename/i.test(String(e && e.message))) throw e;
     id = await chrome.downloads.download({ url: item.url, conflictAction, ...extra });
   }
-  await histAdd({ ...histMeta(item), method: 'browser', downloadId: id, file: filename, rel: filename, status: 'running', replaces });
+  await histAdd({ ...histMeta(item), method: 'browser', downloadId: id, file: filename, rel: filename, status: 'running', replaces, private: priv || undefined });
   return { id };
 }
 
@@ -493,19 +500,59 @@ function histMeta(item) {
   return m;
 }
 
-// All history writes go through one queue so concurrent updates don't clobber each other.
+// Two lists: the history (local storage) and downloads from private windows (session
+// storage, forgotten when the browser closes; never shown in settings).
+// All writes go through one queue so concurrent updates don't clobber each other.
+// fn(list, isPrivateList) returns the new list (or nothing to keep it).
 function histMutate(fn) {
   histQueue = histQueue.then(async () => {
     const { history = [] } = await chrome.storage.local.get('history');
-    const next = fn(history);
-    await chrome.storage.local.set({ history: (next || history).slice(0, HISTORY_MAX) });
+    const nextH = fn(history, false);
+    if (nextH && nextH !== history) await chrome.storage.local.set({ history: nextH.slice(0, HISTORY_MAX) });
+    else if (nextH) await chrome.storage.local.set({ history: history.slice(0, HISTORY_MAX) });
+    const { privHistory = [] } = await chrome.storage.session.get('privHistory');
+    const nextP = fn(privHistory, true);
+    if (nextP) await chrome.storage.session.set({ privHistory: nextP.slice(0, HISTORY_MAX) });
   }).catch((e) => console.warn('unigrb: history', e));
   return histQueue;
 }
 
+// Both lists, newest first.
+async function allHistory() {
+  const { history = [] } = await chrome.storage.local.get('history');
+  const { privHistory = [] } = await chrome.storage.session.get('privHistory');
+  return privHistory.length ? [...privHistory, ...history].sort((a, b) => b.at - a.at) : history;
+}
+
 function histAdd(entry) {
   const e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(), ...entry };
-  return histMutate((h) => [e, ...h]).then(() => e);
+  const priv = !!e.private;
+  return histMutate((h, isPriv) => (isPriv === priv ? [e, ...h] : h)).then(() => e);
+}
+
+// Tab details: private window? which window? (for history and where tabs open)
+async function tabInfo(tabId) {
+  if (tabId == null || tabId < 0) return null;
+  try {
+    return await chrome.tabs.get(tabId);
+  } catch {
+    return null;
+  }
+}
+
+// Our pages (stream, zip) open next to the video's tab, in its window when allowed:
+// Chromium never opens extension pages in private windows and uses a normal one.
+async function openPage(page, id, tabId) {
+  const url = chrome.runtime.getURL(page) + '#' + id;
+  const t = await tabInfo(tabId);
+  if (t) {
+    try {
+      return await chrome.tabs.create({ url, windowId: t.windowId, index: t.index + 1 });
+    } catch {
+      /* not allowed in that window */
+    }
+  }
+  return chrome.tabs.create({ url });
 }
 
 function histUpdate(match, patch) {
@@ -513,15 +560,14 @@ function histUpdate(match, patch) {
 }
 
 async function histGet(id) {
-  const { history = [] } = await chrome.storage.local.get('history');
-  return history.find((e) => e.id === id);
+  return (await allHistory()).find((e) => e.id === id);
 }
 
 // A finished download that replaces an earlier one: drop the old history entry and,
 // if the old file has a different name (e.g. 480p -> 1080p), delete the old file.
 async function finishReplace(match) {
   await histQueue;
-  const { history = [] } = await chrome.storage.local.get('history');
+  const history = await allHistory();
   const e = history.find(match);
   if (!e || !e.replaces || e.status !== 'complete') return;
   const old = history.find((x) => x.id === e.replaces);
@@ -545,7 +591,7 @@ async function finishReplace(match) {
 // A network hiccup: try that download once more before showing "retry".
 async function retryOnce(downloadId, error) {
   await histQueue;
-  const { history = [] } = await chrome.storage.local.get('history');
+  const history = await allHistory();
   const e = history.find((x) => x.downloadId === downloadId);
   if (!e) return;
   if (e.retried || !e.rel) {
@@ -597,7 +643,7 @@ chrome.downloads.onErased.addListener((id) => {
 
 // Fix entries stuck at "running" (events missed, browser restarted): ask the browser.
 async function reconcileRunning() {
-  const { history = [] } = await chrome.storage.local.get('history');
+  const history = await allHistory();
   const stale = history.filter((e) => e.status === 'running' && e.method === 'browser' && e.downloadId != null && Date.now() - e.at > 5000);
   for (const e of stale.slice(0, 50)) {
     const [d] = await chrome.downloads.search({ id: e.downloadId }).catch(() => [null]);
@@ -806,7 +852,8 @@ async function startYtdlp(item, quality, tabId, opts = {}) {
     quality, status: 'running', stage: 'starting', percent: 0, startedAt: Date.now(),
   };
   saveJobs();
-  await histAdd({ ...histMeta(item), method: 'ytdlp', jobId: id, quality, status: 'running', replaces });
+  const src = await tabInfo(tabId);
+  await histAdd({ ...histMeta(item), method: 'ytdlp', jobId: id, quality, status: 'running', replaces, private: (src && src.incognito) || undefined });
   const folder = item.source === 'youtube' ? 'YouTube' : item.kind === 'hls' ? 'Streams' : 'yt-dlp';
   try {
     nativePort().postMessage({
@@ -907,7 +954,7 @@ async function handle(msg, sender) {
       await reconcileRunning();
       const byKey = latestJobs();
       const items = s ? sortedItems(s) : [];
-      const { history = [] } = await chrome.storage.local.get('history');
+      const history = await allHistory();
       const histByKey = {};
       for (const e of history) if (e.key && !histByKey[e.key]) histByKey[e.key] = e; // newest first
       for (const i of items) {
@@ -1007,8 +1054,9 @@ async function handle(msg, sender) {
       }
       if (!list.length) throw new Error('err.not_found');
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      await chrome.storage.session.set({ ['zip:' + id]: { files: list, name: zipName(list) } });
-      await chrome.tabs.create({ url: chrome.runtime.getURL('zip.html') + '#' + id });
+      const src = await tabInfo(msg.tabId);
+      await chrome.storage.session.set({ ['zip:' + id]: { files: list, name: zipName(list), private: !!(src && src.incognito) } });
+      await openPage('zip.html', id, msg.tabId);
       return { opened: true, n: list.length };
     }
     default:

@@ -3,13 +3,14 @@
 // SAMPLE-AES / Widevine / FairPlay (DRM) streams are not supported.
 
 const $ = (s) => document.querySelector(s);
-const job = (() => {
-  try {
-    return JSON.parse(decodeURIComponent(location.hash.slice(1)));
-  } catch {
-    return {};
-  }
-})();
+// The job comes from session storage (key in the address), so its details stay out of
+// the browsing history.
+let job = {};
+async function loadJob() {
+  const id = location.hash.slice(1);
+  if (!/^[a-z0-9]{6,20}$/.test(id)) return;
+  job = (await chrome.storage.session.get('hls:' + id))['hls:' + id] || {};
+}
 const ctrl = new AbortController();
 let ruleId = null;
 let busy = false;
@@ -292,6 +293,7 @@ async function remember(downloadId, part) {
         title: part ? `${meta.title} (${t('h.audio')})` : meta.title,
         downloadId, file: d ? d.filename : '', status: 'complete',
         replaces: part ? undefined : job.replaces,
+        private: job.private || undefined,
       },
     });
   } catch (e) {
@@ -339,6 +341,7 @@ async function run(videoUrl, audioUrl, res) {
 
 async function main() {
   await I18N.init();
+  await loadJob();
   if (!job.url) {
     setStatus(t('h.no_stream'), 'err');
     return;

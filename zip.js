@@ -182,7 +182,7 @@ async function run(job) {
       entry: {
         key: 'zip:' + jobId, url: '', kind: 'zip', title: job.name,
         source: sources.size === 1 ? [...sources][0] : undefined,
-        downloadId, file: d ? d.filename : '', status: 'complete',
+        downloadId, file: d ? d.filename : '', status: 'complete', private: job.private || undefined,
       },
     }).catch(() => {});
     $('#bar').style.width = '100%';
