@@ -31,8 +31,7 @@ function init() {
     for (const [k, v] of Object.entries(all)) {
       if (k.startsWith('tab:') && !state.has(Number(k.slice(4)))) state.set(Number(k.slice(4)), v);
     }
-    if (!webPageKeys) webPageKeys = new Set(all.webPageKeys || []);
-  }).catch(() => {});
+  }).catch(() => {}).then(() => verdictsReady);
   return ready;
 }
 
@@ -359,24 +358,35 @@ async function grabFrame(tabId, key) {
 // tucks them away at the bottom. Not for big sites whose video servers always answer.
 const NO_PAGE_CHECK = /(^|\.)(cdninstagram\.com|instagram\.com|fbcdn\.net|facebook\.com|twimg\.com|x\.com|googlevideo\.com|youtube\.com|ytimg\.com|tiktokcdn\.com|tiktokcdn-us\.com|threads\.(net|com))$/i;
 const pageCheckQueue = [];
-// Addresses that gave a web page, remembered for the browser session (page reloads).
-let webPageKeys = null;
-async function knownWebPages() {
-  if (!webPageKeys) webPageKeys = new Set((await chrome.storage.session.get('webPageKeys')).webPageKeys || []);
-  return webPageKeys;
+// Check results per address key, kept for the browser session so a page reload shows
+// the same thing at once: 'video', 'page' (gives a web page) or 'referer' (needs the
+// page as referrer). Failed or timed-out checks aren't kept: they're tried again.
+let verdicts = null;
+const verdictsReady = chrome.storage.session.get('pageVerdicts')
+  .then((r) => (verdicts = new Map(Object.entries(r.pageVerdicts || {}))))
+  .catch(() => (verdicts = new Map()));
+async function setVerdict(key, v) {
+  await verdictsReady;
+  if (verdicts.get(key) === v) return;
+  verdicts.delete(key);
+  verdicts.set(key, v);
+  while (verdicts.size > 1000) verdicts.delete(verdicts.keys().next().value);
+  await chrome.storage.session.set({ pageVerdicts: Object.fromEntries(verdicts) });
 }
-async function rememberWebPage(key) {
-  const set = await knownWebPages();
-  if (set.has(key)) return;
-  set.add(key);
-  await chrome.storage.session.set({ webPageKeys: [...set].slice(-500) });
+function rememberWebPage(key) {
+  return setVerdict(key, 'page');
 }
-const pageChecked = new Set(); // url keys already checked or queued
-let pageChecking = 0;
+function applyVerdict(it, v) {
+  if (v === 'page') it.webPage = true;
+  else if (v === 'referer') it.needsReferer = true;
+}
+const pageChecking = new Set(); // keys being checked right now
+let pageCheckRunning = 0;
 
 function queueWebPageCheck(tabId, it) {
-  if (webPageKeys && webPageKeys.has(it.key)) it.webPage = true;
-  if (it.kind !== 'video' || pageChecked.has(it.key) || !/^https?:/i.test(it.url)) return;
+  if (it.kind !== 'video' || !/^https?:/i.test(it.url)) return;
+  if (verdicts && verdicts.has(it.key)) return applyVerdict(it, verdicts.get(it.key));
+  if (pageChecking.has(it.key)) return;
   let host = '';
   try {
     host = new URL(it.url).hostname;
@@ -384,42 +394,48 @@ function queueWebPageCheck(tabId, it) {
     return;
   }
   if (NO_PAGE_CHECK.test(host)) return;
-  pageChecked.add(it.key);
+  pageChecking.add(it.key);
   pageCheckQueue.push([tabId, it.key]);
   pumpPageChecks();
 }
 
 function pumpPageChecks() {
-  while (pageChecking < 3 && pageCheckQueue.length) {
+  while (pageCheckRunning < 3 && pageCheckQueue.length) {
     const [tabId, key] = pageCheckQueue.shift();
     const it = state.get(tabId) && state.get(tabId).items[key];
-    if (!it) continue;
-    pageChecking++;
+    if (!it) {
+      pageChecking.delete(key);
+      continue;
+    }
+    pageCheckRunning++;
     (async () => {
-      // First as before, without a referrer (many servers block foreign ones but allow
-      // none); only if that gives a web page, again with the page as referrer.
+      // First without a referrer (many servers block foreign ones but allow none);
+      // only if that gives a web page, again with the page as referrer.
       let page = await servesWebPage(it.url);
-      let needsReferer = false;
+      let verdict = page === null ? null : page ? 'page' : 'video';
       if (page && refererFor(it)) {
         await allowReferer(it);
-        page = await servesWebPage(it.url);
-        needsReferer = !page;
+        const again = await servesWebPage(it.url);
+        if (again === false) verdict = 'referer';
+        else if (again === null) verdict = null;
       }
-      const cur = state.get(tabId) && state.get(tabId).items[key];
-      if (!cur) return;
-      if (needsReferer) cur.needsReferer = true;
-      if (page) {
-        cur.webPage = true;
-        rememberWebPage(key);
-      }
-      if (page || needsReferer) {
-        save(tabId);
-        updateBadge(tabId);
+      if (!verdict) return; // unreachable or too slow: tried again next time
+      await setVerdict(key, verdict);
+      // Apply to this entry wherever it is listed (it may have been re-added).
+      for (const [tid, st] of state) {
+        const cur = st.items[key];
+        if (!cur) continue;
+        applyVerdict(cur, verdict);
+        if (verdict !== 'video') {
+          save(tid);
+          updateBadge(tid);
+        }
       }
     })()
       .catch(() => {})
       .finally(() => {
-        pageChecking--;
+        pageChecking.delete(key);
+        pageCheckRunning--;
         pumpPageChecks();
       });
   }
@@ -442,7 +458,7 @@ async function servesWebPage(url) {
     const head = new TextDecoder().decode((value || new Uint8Array()).slice(0, 300)).trimStart().toLowerCase();
     return head.startsWith('<!doctype html') || head.startsWith('<html');
   } catch {
-    return false; // unreachable or too slow: leave it in the list
+    return null; // unreachable or too slow: unknown
   } finally {
     clearTimeout(timer);
     ctrl.abort();
@@ -1199,6 +1215,7 @@ function sortedItems(s) {
     || (a.seenPos ?? 0) - (b.seenPos ?? 0)
     || (b.seq || b.detectedAt || 0) - (a.seq || a.detectedAt || 0));
   for (const i of items) delete i.vp;
+  bestQualityOnly(items);
   linkPreviews(items, !!s.pageThumb);
   // A page about one video: its own thumbnail for the entries that have none.
   // It comes first: made to be shown anywhere, while players' cover images often
@@ -1221,6 +1238,57 @@ function nameStem(url) {
     .replace(/(^|[_.\-\s])(preview|thumbs?|teaser|trailer|hover|small|mini|\d{3,4}p)(?=$|[_.\-\s])/g, '$1')
     .replace(/[_.\-\s]+/g, '');
   return n.length >= 4 && !/^(video|index|master|playlist|media|stream)$/.test(n) ? n : '';
+}
+
+// The same video in several qualities (240P_1000K_123.mp4, 720P_4000K_123.mp4 in one
+// folder): one entry, the best quality that works (not folded), like stream variants.
+function qualityGroup(url) {
+  try {
+    const u = new URL(url);
+    const parts = u.pathname.split('/');
+    const file = decodeURIComponent(parts.pop()).toLowerCase();
+    const m = /^(.*?)\.([a-z0-9]{2,5})$/.exec(file);
+    if (!m) return null;
+    const res = /(?:^|[_.\-])(\d{3,4})p(?=$|[_.\-])/.exec(m[1]);
+    if (!res) return null;
+    const stem = m[1]
+      .replace(/(^|[_.\-])\d{3,4}p(?=$|[_.\-])/g, '$1')
+      .replace(/(^|[_.\-])\d{2,5}k(?=$|[_.\-])/g, '$1')
+      .replace(/[_.\-]+/g, '');
+    if (stem.length < 3) return null;
+    return { group: u.origin + parts.join('/') + '/' + stem + '.' + m[2], res: Number(res[1]) };
+  } catch {
+    return null;
+  }
+}
+
+function bestQualityOnly(items) {
+  const groups = new Map();
+  for (const i of items) {
+    if (i.kind !== 'video' || i.key.includes('#')) continue;
+    const q = qualityGroup(i.url);
+    if (!q) continue;
+    i._res = q.res;
+    if (!groups.has(q.group)) groups.set(q.group, []);
+    groups.get(q.group).push(i);
+  }
+  const drop = new Set();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => (a.webPage ? 1 : 0) - (b.webPage ? 1 : 0) || b._res - a._res);
+    const keep = list[0];
+    for (const other of list.slice(1)) {
+      for (const f of ['thumb', 'duration', 'title', 'user']) if (keep[f] == null && other[f] != null) keep[f] = other[f];
+      drop.add(other);
+    }
+    keep.qualities = list.length;
+  }
+  for (const i of items) delete i._res;
+  if (drop.size) {
+    const kept = items.filter((i) => !drop.has(i));
+    items.length = 0;
+    items.push(...kept);
+  }
 }
 
 // A short clip: marked as a preview by the page, or a small file (webm under 4 MB,
