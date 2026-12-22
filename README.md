@@ -52,7 +52,7 @@ The `.xpi` is signed by Mozilla, so it installs in normal Firefox, and from 1.0.
 
 ## youtube / yt-dlp
 
-YouTube doesn't give the browser plain video files, so unigrb uses [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) for YouTube. The same goes for **no results? yt-dlp this page**, a fallback for any other site where unigrb finds nothing. Everything else downloads right in the browser.
+YouTube doesn't give the browser plain video files, so unigrb uses [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) for YouTube. The same goes for **no results? yt-dlp this page**, a fallback for any other site where unigrb finds nothing. yt-dlp can't run a page's video player, so if unigrb spotted a stream on the page, the button hands yt-dlp that stream instead of the page address. Everything else downloads right in the browser.
 
 **Install yt-dlp, ffmpeg and deno** (yt-dlp needs deno for YouTube):
 
@@ -97,6 +97,9 @@ The Firefox package declares `data_collection_permissions: none`.
 | Reads the page's JSON (fetch/XHR responses + embedded `<script>` data) | Instagram/Threads `video_versions` (full MP4 with audio, highest resolution), Facebook `playable_url_quality_hd`, X `variants` (highest bitrate), JSON-LD `VideoObject`, any `.mp4/.webm/.m3u8/...` URL |
 | Watches network responses | Direct video files played by `<video>`, HLS (`.m3u8`) and DASH (`.mpd`) playlists |
 | Scans the DOM | `<video src>`, `<source>`, `og:video` meta tags |
+| Recognises HLS playlists by their content (`#EXTM3U`) as the page's player loads them | streams in players like hls.js, video.js or shaka, even when the playlist address has no `.m3u8` and the server sends it as plain text |
+
+Streams in embedded players often only load when the request comes from the player's frame, so unigrb remembers which frame loaded them and the downloader sends that along.
 
 HLS streams open a downloader tab that fetches all segments (6 at a time), decrypts AES-128 if needed, and saves one `.ts` file (or `.mp4` for fMP4 streams). If the stream keeps audio separate, it saves a second audio file and shows the `ffmpeg` command to merge them.
 

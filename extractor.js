@@ -323,6 +323,18 @@
 
   // ---------- network hooks ----------
 
+  // HLS playlists by content ("#EXTM3U"): players built on hls.js, video.js or shaka
+  // often load them from addresses without ".m3u8" and with a generic content type.
+  // The text goes along, so the playlist doesn't have to be fetched again.
+  function checkPlaylist(url, text) {
+    if (SITE === 'youtube') return; // yt-dlp handles youtube
+    if (typeof text !== 'string' || text.length > 2e6 || !text.trimStart().startsWith('#EXTM3U')) return;
+    emit({ source: 'page', kind: 'hls', url, referer: location.href, m3u8: text });
+  }
+  // Playlists are small text files; don't read video segments as text.
+  const PLAYLIST_CT = /mpegurl|text\/plain|octet-stream|^$/i;
+  const SEGMENT_EXT = /\.(ts|m4s|mp4|m4a|m4v|aac|mp3|webm|jpe?g|png|gif|webp|woff2?|js|css)(?:[?#]|$)/i;
+
   const nativeFetch = window.fetch;
   if (typeof nativeFetch === 'function') {
     const wrapped = function fetch(...args) {
@@ -331,7 +343,14 @@
         try {
           const ct = res.headers.get('content-type') || '';
           const len = Number(res.headers.get('content-length')) || 0;
+          const mayBePlaylist = PLAYLIST_CT.test(ct) && !SEGMENT_EXT.test(res.url)
+            && (/mpegurl|text/i.test(ct) ? len < 2e6 : len > 0 && len < 3e5);
+          if (mayBePlaylist && !TEXTY.test(ct)) {
+            res.clone().text().then((text) => checkPlaylist(res.url, text), () => {});
+            return;
+          }
           if (!TEXTY.test(ct) || len > MAX_TEXT) return;
+          if (mayBePlaylist) res.clone().text().then((text) => checkPlaylist(res.url, text), () => {});
           res.clone().text().then((text) => later(handleText, text), () => {});
         } catch {
           /* ignore */
@@ -348,6 +367,13 @@
     const onLoad = function () {
       try {
         const ct = this.getResponseHeader('content-type') || '';
+        if ((this.responseType === '' || this.responseType === 'text') && !SEGMENT_EXT.test(this.responseURL || '')) {
+          const text = this.responseText;
+          if (text && text.length < 2e6 && text.trimStart().startsWith('#EXTM3U')) {
+            checkPlaylist(this.responseURL, text);
+            return;
+          }
+        }
         if (!TEXTY.test(ct)) return;
         if (this.responseType === '' || this.responseType === 'text') later(handleText, this.responseText);
         else if (this.responseType === 'json' && this.response) later(walkRoot, this.response);

@@ -11,7 +11,7 @@ const SKIP_SNIFF_HOSTS = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;
 const CDN_KEY_BY_PATH = /(^|\.)(cdninstagram\.com|fbcdn\.net|twimg\.com)$/i;
 const MAX_ITEMS_PER_TAB = 3000;
 
-const STR_FIELDS = ['source', 'title', 'user', 'code', 'id', 'caption', 'thumb', 'quality', 'mime'];
+const STR_FIELDS = ['source', 'title', 'user', 'code', 'id', 'caption', 'thumb', 'quality', 'mime', 'referer'];
 const NUM_FIELDS = ['takenAt', 'index', 'count', 'width', 'height', 'duration', 'size', 'variants'];
 const BOOL_FIELDS = ['drm'];
 
@@ -100,7 +100,8 @@ function normalize(raw) {
   if (!raw || typeof raw.url !== 'string' || !/^https?:\/\//i.test(raw.url) || raw.url.length > 8192) return null;
   if (!KINDS.has(raw.kind)) return null;
   const out = { url: raw.url, kind: raw.kind, key: keyOf(raw.url) };
-  for (const f of STR_FIELDS) if (typeof raw[f] === 'string' && raw[f]) out[f] = raw[f].slice(0, f === 'thumb' ? 4096 : 300);
+  for (const f of STR_FIELDS) if (typeof raw[f] === 'string' && raw[f]) out[f] = raw[f].slice(0, f === 'thumb' || f === 'referer' ? 4096 : 300);
+  if (out.referer && !/^https?:\/\//i.test(out.referer)) delete out.referer;
   for (const f of NUM_FIELDS) if (Number.isFinite(Number(raw[f])) && raw[f] !== null && raw[f] !== '') out[f] = Number(raw[f]);
   for (const f of BOOL_FIELDS) if (typeof raw[f] === 'boolean') out[f] = raw[f];
   if (out.thumb && !/^https?:\/\//i.test(out.thumb)) delete out.thumb;
@@ -266,7 +267,10 @@ function onHeaders(d) {
   }
   if (!kind) return;
 
-  const item = { url: d.url, kind, source: 'network', mime: ct || undefined, size: size || undefined };
+  // The frame that asked for it: video servers of embedded players often only accept
+  // requests coming from that frame, so the stream page sends it as Referer/Origin.
+  const from = d.documentUrl || d.originUrl || (d.initiator && d.initiator !== 'null' ? d.initiator + '/' : '');
+  const item = { url: d.url, kind, source: 'network', mime: ct || undefined, size: size || undefined, referer: /^https?:/.test(from) ? from : undefined };
   init().then(async () => {
     const meta = await tabMeta(d.tabId);
     if (kind === 'hls') await probePlaylist(d.tabId, item);
@@ -284,15 +288,18 @@ function hlsAttrs(s) {
 
 // Look inside a sniffed .m3u8: list master playlists once and hide their
 // variant/rendition playlists, flag DRM, compute duration.
-async function probePlaylist(tabId, item) {
+// given: the playlist text when the page already loaded it (no second request needed).
+async function probePlaylist(tabId, item, given) {
   const s = tabState(tabId);
   if (s.items[keyOf(item.url)]) return;
-  let text = '';
-  try {
-    const r = await fetch(item.url, { credentials: 'include' });
-    if (r.ok) text = await r.text();
-  } catch {
-    return;
+  let text = given || '';
+  if (!text) {
+    try {
+      const r = await fetch(item.url, { credentials: 'include' });
+      if (r.ok) text = await r.text();
+    } catch {
+      return;
+    }
   }
   if (!text.includes('#EXTM3U')) return;
   if (/#EXT-X-(SESSION-)?KEY:[^\n]*(METHOD=SAMPLE-AES|KEYFORMAT="(?!identity")[^"]+")/i.test(text)) item.drm = true;
@@ -419,7 +426,7 @@ async function download(item, opts = {}) {
   if (item.drm) throw new Error('err.drm');
   if (item.kind === 'hls') {
     // The stream page records the finished file in the history itself.
-    const job = { url: item.url, filename: baseNameFor(item), referer: item.pageUrl || '', meta: histMeta(item), conflictAction, replaces };
+    const job = { url: item.url, filename: baseNameFor(item), referer: item.referer || item.pageUrl || '', meta: histMeta(item), conflictAction, replaces };
     await chrome.tabs.create({ url: chrome.runtime.getURL('hls.html') + '#' + encodeURIComponent(JSON.stringify(job)) });
     return { opened: true };
   }
@@ -758,13 +765,26 @@ async function startYtdlp(item, quality, tabId, opts = {}) {
   await histAdd({ ...histMeta(item), method: 'ytdlp', jobId: id, quality, status: 'running', replaces });
   const folder = item.source === 'youtube' ? 'YouTube' : 'yt-dlp';
   try {
-    nativePort().postMessage({ cmd: 'download', job: id, url: item.url, quality, folder, browser: BROWSER, conflict });
+    nativePort().postMessage({
+      cmd: 'download', job: id, url: item.url, quality, folder, browser: BROWSER, conflict,
+      // A stream found on a page: yt-dlp needs the frame's address, and a readable name.
+      referer: item.kind === 'ytdlp' && item.referer ? item.referer : undefined,
+      title: item.source === 'yt-dlp' && /\.m3u8|#ytdlp/i.test(item.url + item.key) ? item.title : undefined,
+    });
   } catch (e) {
     jobs[id].status = 'error';
     jobs[id].error = helperMissing(String(e && e.message));
     saveJobs();
   }
   return { job: id };
+}
+
+// The stream on this tab yt-dlp should get: the one on screen / most recent, not DRM.
+function pageStream(tabId) {
+  const s = state.get(tabId);
+  if (!s) return null;
+  const list = sortedItems(s).filter((i) => i.kind === 'hls' && !i.drm);
+  return list[0] || null;
 }
 
 function latestJobs() {
@@ -809,7 +829,21 @@ async function handle(msg, sender) {
 
   if (msg.type === 'found') {
     if (!sender.tab || sender.tab.id < 0 || !Array.isArray(msg.items)) return null;
-    addItems(sender.tab.id, msg.items, { pageUrl: sender.tab.url, pageTitle: sender.tab.title });
+    const tabId = sender.tab.id;
+    const meta = { pageUrl: sender.tab.url, pageTitle: sender.tab.title };
+    // Playlists the page loaded, with their text: look inside without fetching again.
+    const playlists = msg.items.filter((i) => i && i.kind === 'hls' && typeof i.m3u8 === 'string' && i.m3u8.length < 2e6);
+    addItems(tabId, msg.items.filter((i) => !playlists.includes(i)), meta);
+    if (playlists.length) {
+      (async () => {
+        for (const raw of playlists) {
+          const it = normalize(raw);
+          if (!it) continue;
+          await probePlaylist(tabId, it, raw.m3u8);
+          if (!tabState(tabId).hidden[it.key]) addItems(tabId, [it], meta);
+        }
+      })().catch((e) => console.warn('unigrb: playlist', e));
+    }
     return null;
   }
   if (msg.type === 'visible') {
@@ -846,6 +880,17 @@ async function handle(msg, sender) {
       // Fallback for any site yt-dlp knows: download the tab's page URL.
       const t = await chrome.tabs.get(msg.tabId);
       if (!t || !/^https?:/.test(t.url || '')) throw new Error('err.no_page');
+      // yt-dlp can't run the page's player: if unigrb saw a stream there, hand it that.
+      const stream = pageStream(msg.tabId);
+      if (stream) {
+        const item = { ...stream, kind: 'ytdlp', source: 'yt-dlp', title: t.title, key: stream.key + '#ytdlp', url: stream.url };
+        // Own list entry (same address as the stream, so not via addItems) to show progress.
+        const st = tabState(msg.tabId);
+        st.seq = (st.seq || 0) + 1;
+        st.items[item.key] = { ...item, seenAt: Date.now(), seq: st.seq };
+        save(msg.tabId);
+        return startYtdlp(item, msg.quality, msg.tabId);
+      }
       addItems(msg.tabId, [{ url: t.url, kind: 'ytdlp', source: /youtube\.com|youtu\.be/.test(t.url) ? 'youtube' : 'yt-dlp', title: t.title }],
         { pageUrl: t.url, pageTitle: t.title });
       const item = tabState(msg.tabId).items[keyOf(t.url)];

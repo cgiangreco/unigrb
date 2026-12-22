@@ -190,7 +190,7 @@ function actionsFor(i) {
 
   // No helper: copy a yt-dlp command instead (works on any system with yt-dlp).
   if (isYt && !helperOk) {
-    const b = el('button', { class: 'dl', textContent: t('act.copy_cmd'), title: t('tip.copy_cmd'), onclick: () => copyCommand(i.url, select.value, b) });
+    const b = el('button', { class: 'dl', textContent: t('act.copy_cmd'), title: t('tip.copy_cmd'), onclick: () => copyCommand(i.url, select.value, i.referer, b) });
     out.push(b);
     return out;
   }
@@ -353,8 +353,8 @@ function render() {
   );
 }
 
-function copyCommand(url, quality, button) {
-  navigator.clipboard.writeText(ytdlpCommand(url, quality)).then(() => {
+function copyCommand(url, quality, referer, button) {
+  navigator.clipboard.writeText(ytdlpCommand(url, quality, referer)).then(() => {
     setStatus(t('popup.cmd_copied'));
     if (!button) return;
     const label = button.textContent;
@@ -470,7 +470,10 @@ async function main() {
 
   $('#page').addEventListener('click', async () => {
     if (!helperOk) {
-      if (tab && /^https?:/.test(tab.url || '')) copyCommand(tab.url, ytQuality);
+      // A stream unigrb found here beats the page address (yt-dlp can't run the player).
+      const stream = items.find((i) => i.kind === 'hls' && !i.drm);
+      if (stream) copyCommand(stream.url, ytQuality, stream.referer || stream.pageUrl);
+      else if (tab && /^https?:/.test(tab.url || '')) copyCommand(tab.url, ytQuality);
       else setStatus(tErr('err.no_page'));
       return;
     }

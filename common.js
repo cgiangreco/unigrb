@@ -143,7 +143,7 @@ function iconButton(name, title, onclick, cls = '') {
 // Returns a promise that resolves to true, or false when the file is gone.
 // Without the helper: a yt-dlp command to paste into a terminal. Same quality choices and
 // file naming as the helper. Double quotes work in bash, zsh, fish, PowerShell and cmd.
-function ytdlpCommand(url, quality) {
+function ytdlpCommand(url, quality, referer) {
   const q = String(quality || 'best');
   const args = ['yt-dlp'];
   if (q === 'mp3') args.push('-f', '"ba/b"', '-x', '--audio-format', 'mp3', '--audio-quality', '0');
@@ -154,6 +154,7 @@ function ytdlpCommand(url, quality) {
     args.push('--merge-output-format', 'mp4');
   }
   const name = q === 'mp3' || q === 'm4a' ? '%(title).150B [%(id)s].%(ext)s' : '%(title).150B [%(id)s]_%(height)sp.%(ext)s';
+  if (referer) args.push('--referer', `"${String(referer).replace(/"/g, '%22')}"`);
   args.push('--embed-metadata', '-o', `"${name}"`, `"${String(url).replace(/"/g, '%22')}"`);
   return args.join(' ');
 }

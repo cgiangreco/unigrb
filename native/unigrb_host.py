@@ -135,7 +135,7 @@ def download_dir():
     return os.path.join(HOME, "Downloads")
 
 
-def build_args(ytdlp, url, quality, outdir, cookies, browser, token):
+def build_args(ytdlp, url, quality, outdir, cookies, browser, token, extra):
     args = [
         ytdlp, "--no-playlist", "--newline", "--no-colors", "--progress",
         "--progress-template", "download:VGPROG %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
@@ -143,7 +143,7 @@ def build_args(ytdlp, url, quality, outdir, cookies, browser, token):
         "--print", "after_move:VGRES %(width)s %(height)s",
         # Each job downloads under its own temporary name, so yt-dlp never skips a
         # file that already exists; final_name() renames it afterwards.
-        "-o", os.path.join(outdir, f"%(title).150B [%(id)s].unigrb-{token}.%(ext)s"),
+        "-o", os.path.join(outdir, (extra.get("name") or "%(title).150B [%(id)s]") + f".unigrb-{token}.%(ext)s"),
         "--embed-metadata",
         "--force-overwrites",
     ]
@@ -159,8 +159,34 @@ def build_args(ytdlp, url, quality, outdir, cookies, browser, token):
         args += ["-f", "bv*+ba/b", "-S", f"res:{int(quality)}", "--merge-output-format", "mp4"]
     if cookies:
         args += ["--cookies-from-browser", cookie_source(browser)]
+    if extra.get("referer"):
+        # A stream found inside a page or embedded player: its server checks where the
+        # request comes from.
+        ref = extra["referer"]
+        args += ["--referer", ref, "--add-header", "Origin:" + re.match(r"^https?://[^/]+", ref).group(0)]
     args += ["--", url]
     return args
+
+
+def is_web_page(path):
+    """True for an HTML page saved instead of a video."""
+    if not path or not os.path.isfile(path):
+        return False
+    if os.path.splitext(path)[1].lower() in (".html", ".htm", ".php", ".asp", ".aspx", ".xhtml"):
+        return True
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(512).lstrip().lower()
+        return head.startswith(b"<!doctype html") or head.startswith(b"<html")
+    except OSError:
+        return False
+
+
+def output_name(title):
+    """A page title as a yt-dlp output name (literal: % doubled, no path characters)."""
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", str(title or ""))
+    name = re.sub(r"\s+", " ", name).strip()[:150]
+    return name.replace("%", "%%") if name else ""
 
 
 def final_name(path, token, width, height, conflict):
@@ -186,7 +212,7 @@ def final_name(path, token, width, height, conflict):
         return path
 
 
-def run_job(job, url, quality, folder, browser, conflict):
+def run_job(job, url, quality, folder, browser, conflict, extra):
     found = find_ytdlp()
     if not found:
         send({"type": "error", "job": job, "error": "yt-dlp was not found. install it (e.g. sudo pacman -S yt-dlp)."})
@@ -200,17 +226,17 @@ def run_job(job, url, quality, folder, browser, conflict):
             cancelled.discard(job)
             send({"type": "cancelled", "job": job})
             return
-        run_attempts(job, found, url, quality, outdir, browser, conflict, token)
+        run_attempts(job, found, url, quality, outdir, browser, conflict, token, extra)
 
 
-def run_attempts(job, found, url, quality, outdir, browser, conflict, token):
+def run_attempts(job, found, url, quality, outdir, browser, conflict, token, extra):
     for cookies in (False, True):
         last_error = ""
         file = None
         res = ("", "")
         last_sent = 0.0
         p = subprocess.Popen(
-            build_args(found[0], url, quality, outdir, cookies, browser, token),
+            build_args(found[0], url, quality, outdir, cookies, browser, token, extra),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
             env=ENV, start_new_session=True,
         )
@@ -242,6 +268,14 @@ def run_attempts(job, found, url, quality, outdir, browser, conflict, token):
         if code == 0:
             if quality in ("mp3", "m4a"):
                 res = ("", "")
+            if is_web_page(file):
+                # yt-dlp found no video and saved the page itself: don't keep that.
+                try:
+                    os.remove(file)
+                except OSError:
+                    pass
+                send({"type": "error", "job": job, "error": "no video found on this page (yt-dlp only got the web page)"})
+                return
             file = final_name(file, token, *res, conflict)
             send({"type": "done", "job": job, "file": file, "folder": outdir})
             return
@@ -316,7 +350,12 @@ def main():
                 continue
             browser = msg.get("browser") if msg.get("browser") in BROWSERS else "brave"
             conflict = "replace" if msg.get("conflict") == "replace" else "keep"
-            t = threading.Thread(target=run_job, args=(job, url, quality, folder, browser, conflict), daemon=False)
+            extra = {}
+            if re.match(r"^https?://[^\s]+$", str(msg.get("referer") or "")):
+                extra["referer"] = msg["referer"]
+            if msg.get("title"):
+                extra["name"] = output_name(msg["title"])
+            t = threading.Thread(target=run_job, args=(job, url, quality, folder, browser, conflict, extra), daemon=False)
             t.start()
             threads.append(t)
         elif cmd == "cancel":
