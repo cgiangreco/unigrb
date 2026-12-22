@@ -11,7 +11,7 @@ const SKIP_SNIFF_HOSTS = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;
 const CDN_KEY_BY_PATH = /(^|\.)(cdninstagram\.com|fbcdn\.net|twimg\.com)$/i;
 const MAX_ITEMS_PER_TAB = 3000;
 
-const STR_FIELDS = ['source', 'title', 'user', 'code', 'id', 'caption', 'thumb', 'quality', 'mime', 'referer'];
+const STR_FIELDS = ['source', 'title', 'user', 'code', 'id', 'caption', 'thumb', 'quality', 'mime', 'referer', 'fp'];
 const NUM_FIELDS = ['takenAt', 'index', 'count', 'width', 'height', 'duration', 'size', 'variants'];
 const BOOL_FIELDS = ['drm'];
 
@@ -100,11 +100,13 @@ function normalize(raw) {
   if (!raw || typeof raw.url !== 'string' || !/^https?:\/\//i.test(raw.url) || raw.url.length > 8192) return null;
   if (!KINDS.has(raw.kind)) return null;
   const out = { url: raw.url, kind: raw.kind, key: keyOf(raw.url) };
-  for (const f of STR_FIELDS) if (typeof raw[f] === 'string' && raw[f]) out[f] = raw[f].slice(0, f === 'thumb' || f === 'referer' ? 4096 : 300);
+  const maxLen = (f) => (f === 'thumb' ? (String(raw.thumb).startsWith('data:') ? 40000 : 4096) : f === 'referer' ? 4096 : 300);
+  for (const f of STR_FIELDS) if (typeof raw[f] === 'string' && raw[f] && raw[f].length <= maxLen(f)) out[f] = raw[f];
   if (out.referer && !/^https?:\/\//i.test(out.referer)) delete out.referer;
   for (const f of NUM_FIELDS) if (Number.isFinite(Number(raw[f])) && raw[f] !== null && raw[f] !== '') out[f] = Number(raw[f]);
   for (const f of BOOL_FIELDS) if (typeof raw[f] === 'boolean') out[f] = raw[f];
-  if (out.thumb && !/^https?:\/\//i.test(out.thumb)) delete out.thumb;
+  // Thumbnails: web addresses, or a small snapshot the page took of its playing video.
+  if (out.thumb && !/^https?:\/\//i.test(out.thumb) && !/^data:image\/(jpeg|png|webp);base64,/i.test(out.thumb)) delete out.thumb;
   return out;
 }
 
@@ -158,6 +160,10 @@ function addItems(tabId, items, meta = {}) {
     const it = normalize(raw);
     if (!it || s.hidden[it.key]) continue;
     const cur = s.items[it.key];
+    if (!cur && it.fp && Object.values(s.items).some((x) => x.fp === it.fp)) {
+      s.hidden[it.key] = true; // the same stream is already listed
+      continue;
+    }
     if (cur) {
       // The player requesting a file again means it is (still) on screen.
       if (raw.source === 'network' && it.kind === 'video' && now - (cur.seenAt || 0) > 3000) {
@@ -278,6 +284,26 @@ function onHeaders(d) {
   });
 }
 
+// Same stream under different addresses (tokens, mirrors, a second loader): the
+// pieces a playlist lists identify it. Address paths only, without query tokens.
+function playlistPrint(lines, base) {
+  const refs = [];
+  for (const l of lines) {
+    const x = l.trim();
+    if (!x || x.startsWith('#')) continue;
+    try {
+      refs.push(new URL(x, base).pathname);
+    } catch {
+      /* ignore */
+    }
+    if (refs.length >= 4) break;
+  }
+  if (!refs.length) return undefined;
+  let h = 5381;
+  for (const c of refs.join('|')) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
+  return 'p' + h.toString(36) + refs.length;
+}
+
 function hlsAttrs(s) {
   const o = {};
   const re = /([A-Z0-9-]+)=("([^"]*)"|[^,]*)/g;
@@ -305,6 +331,7 @@ async function probePlaylist(tabId, item, given) {
   if (/#EXT-X-(SESSION-)?KEY:[^\n]*(METHOD=SAMPLE-AES|KEYFORMAT="(?!identity")[^"]+")/i.test(text)) item.drm = true;
 
   const lines = text.split(/\r?\n/);
+  item.fp = playlistPrint(lines, item.url);
   if (text.includes('#EXT-X-STREAM-INF')) {
     let variants = 0;
     let best = null;
@@ -424,6 +451,11 @@ async function download(item, opts = {}) {
   const replaces = opts.conflict === 'replace' && opts.replaces ? opts.replaces : undefined;
   if (item.kind === 'dash') throw new Error('err.dash');
   if (item.drm) throw new Error('err.drm');
+  if (item.kind === 'hls' && (await helperAvailable())) {
+    // With the helper, yt-dlp downloads streams: no extra tab, progress in the popup,
+    // and one .mp4 even when sound and picture come separately.
+    return startYtdlp(item, opts.quality || 'best', opts.tabId, { ...opts, title: baseNameFor(item).split('/').pop() });
+  }
   if (item.kind === 'hls') {
     // The stream page records the finished file in the history itself.
     const job = { url: item.url, filename: baseNameFor(item), referer: item.referer || item.pageUrl || '', meta: histMeta(item), conflictAction, replaces };
@@ -575,6 +607,16 @@ async function reconcileRunning() {
   }
 }
 
+// Some servers answer a download from outside their player with a web page. Don't keep
+// that as "saved": delete the file and say what happened.
+async function checkNotVideo(id) {
+  const [d] = await chrome.downloads.search({ id }).catch(() => []);
+  if (!d || !/^text\/html/i.test(d.mime || '')) return false;
+  chrome.downloads.removeFile(id).catch(() => {});
+  await histUpdate((e) => e.downloadId === id, { status: 'error', error: 'err.not_video' });
+  return true;
+}
+
 // Track browser downloads to completion (or failure) and remember the real path.
 chrome.downloads.onChanged.addListener((d) => {
   if (d.filename || d.state) startedWaiter(d.id);
@@ -591,8 +633,10 @@ chrome.downloads.onChanged.addListener((d) => {
     patch.error = error;
   }
   if (Object.keys(patch).length) {
-    histUpdate((e) => e.downloadId === d.id, patch).then(() => {
-      if (patch.status === 'complete') finishReplace((e) => e.downloadId === d.id);
+    histUpdate((e) => e.downloadId === d.id, patch).then(async () => {
+      if (patch.status !== 'complete') return;
+      if (await checkNotVideo(d.id)) return;
+      finishReplace((e) => e.downloadId === d.id);
     });
   }
 });
@@ -763,13 +807,13 @@ async function startYtdlp(item, quality, tabId, opts = {}) {
   };
   saveJobs();
   await histAdd({ ...histMeta(item), method: 'ytdlp', jobId: id, quality, status: 'running', replaces });
-  const folder = item.source === 'youtube' ? 'YouTube' : 'yt-dlp';
+  const folder = item.source === 'youtube' ? 'YouTube' : item.kind === 'hls' ? 'Streams' : 'yt-dlp';
   try {
     nativePort().postMessage({
       cmd: 'download', job: id, url: item.url, quality, folder, browser: BROWSER, conflict,
       // A stream found on a page: yt-dlp needs the frame's address, and a readable name.
-      referer: item.kind === 'ytdlp' && item.referer ? item.referer : undefined,
-      title: item.source === 'yt-dlp' && /\.m3u8|#ytdlp/i.test(item.url + item.key) ? item.title : undefined,
+      referer: item.referer || (item.kind === 'hls' ? item.pageUrl : undefined),
+      title: opts.title || (item.source === 'yt-dlp' && /#ytdlp/.test(item.key) ? item.title : undefined),
     });
   } catch (e) {
     jobs[id].status = 'error';

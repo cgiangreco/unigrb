@@ -101,7 +101,7 @@ The Firefox package declares `data_collection_permissions: none`.
 
 Streams in embedded players often only load when the request comes from the player's frame, so unigrb remembers which frame loaded them and the downloader sends that along.
 
-HLS streams open a downloader tab that fetches all segments (6 at a time), decrypts AES-128 if needed, and saves one `.ts` file (or `.mp4` for fMP4 streams). If the stream keeps audio separate, it saves a second audio file and shows the `ffmpeg` command to merge them.
+With the yt-dlp helper installed, streams go to yt-dlp: no extra tab, progress in the popup, one `.mp4` in `Downloads/Streams/` even when sound and picture come separately. Without the helper, HLS streams open a downloader tab that fetches all segments (6 at a time), decrypts AES-128 if needed, and saves one `.ts` file (or `.mp4` for fMP4 streams). If the stream keeps audio separate, it saves a second audio file and shows the `ffmpeg` command to merge them.
 
 ## history and settings
 

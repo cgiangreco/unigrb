@@ -172,8 +172,8 @@ function actionsFor(i) {
   const st = status.get(i.key);
   const isYt = i.kind === 'ytdlp';
 
-  // yt-dlp job in progress: progress bar + cancel.
-  if (isYt && j && j.status === 'running') {
+  // yt-dlp job in progress (YouTube, or a stream handed to yt-dlp): progress + cancel.
+  if ((isYt || i.kind === 'hls') && j && j.status === 'running') {
     const pct = typeof j.percent === 'number' ? Math.floor(j.percent) + '%' : '';
     const text = j.stage === 'processing' ? t('act.merging') : j.stage === 'downloading' ? pct
       : j.stage === 'queued' ? t('act.queued') : t('act.starting');
@@ -231,8 +231,11 @@ function actionsFor(i) {
   }
 
   // Not downloaded yet (or failed): the download button.
-  let label = i.kind === 'hls' ? t('act.download_stream') : t('act.download');
-  let tip = i.kind === 'hls' ? t('tip.hls') : isYt ? t('tip.ytdlp', { folder: i.source === 'youtube' ? 'YouTube' : 'yt-dlp' }) : i.filename;
+  // Streams: with the helper yt-dlp gets them (no tab), otherwise the stream tab opens.
+  const streamTab = i.kind === 'hls' && !helperOk;
+  let label = streamTab ? t('act.download_stream') : t('act.download');
+  let tip = streamTab ? t('tip.hls') : i.kind === 'hls' ? t('tip.ytdlp', { folder: 'Streams' })
+    : isYt ? t('tip.ytdlp', { folder: i.source === 'youtube' ? 'YouTube' : 'yt-dlp' }) : i.filename;
   let cls = 'dl';
   if (st) {
     label = st.text || label;
