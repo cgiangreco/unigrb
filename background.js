@@ -390,6 +390,7 @@ async function servesWebPage(url) {
   try {
     const r = await fetch(url, {
       credentials: 'include', cache: 'no-store', referrerPolicy: 'no-referrer', signal: ctrl.signal,
+      headers: { Accept: 'video/*,audio/*,*/*;q=0.8' }, // exactly what the download asks for
     });
     const ct = (r.headers.get('content-type') || '').toLowerCase();
     if (/text\/html|application\/xhtml/.test(ct)) return true;
@@ -1156,7 +1157,7 @@ function sortedItems(s) {
   // only load on the site itself (the popup falls back to it, thumbAlt).
   if (s.pageThumb) {
     for (const i of items) {
-      if (i.thumbVideo || i.preview || i.webPage || !(i.kind === 'hls' || i.kind === 'video')) continue;
+      if (i.preview || i.webPage || !(i.kind === 'hls' || i.kind === 'video')) continue;
       if (i.thumb && i.thumb !== s.pageThumb) i.thumbAlt = i.thumb;
       i.thumb = s.pageThumb;
     }
@@ -1174,20 +1175,37 @@ function nameStem(url) {
   return n.length >= 4 && !/^(video|index|master|playlist|media|stream)$/.test(n) ? n : '';
 }
 
+// A short clip: marked as a preview by the page, or a small file (webm under 4 MB,
+// anything else under 1.5 MB), also when only seen in network traffic.
+function isClip(i) {
+  if (i.kind !== 'video' || i.webPage) return false;
+  if (i.preview) return true;
+  return !!i.size && (i.size < 1.5e6 || (i.size < 4e6 && /\.webm(?:[?#]|$)/i.test(i.url)));
+}
+
+function shownName(i) {
+  return (i.title || i.pageTitle || i.filename || '').trim().toLowerCase();
+}
+
 function linkPreviews(items) {
+  const clips = items.filter(isClip);
+  if (!clips.length) return;
   const byStem = new Map();
-  for (const i of items) {
-    if (!i.preview || i.kind !== 'video') continue;
-    if (!i.thumb) i.thumbVideo = i.url;
-    const st = nameStem(i.url);
-    if (st && !byStem.has(st)) byStem.set(st, i.url);
+  for (const c of clips) {
+    c.preview = true; // label, and sorted after the real videos (see the next list)
+    c.thumbVideo = c.url;
+    const st = nameStem(c.url);
+    if (st && !byStem.has(st)) byStem.set(st, c.url);
   }
-  if (!byStem.size) return;
+  // With a single clip on the page, the same shown name is enough (a video page);
+  // with many (a list page), only file names are matched.
+  const only = clips.length === 1 ? clips[0] : null;
   for (const i of items) {
-    if (i.preview || i.thumb) continue;
-    const p = byStem.get(nameStem(i.url)) || (i.title && byStem.get(nameStem('x:/' + i.title)));
+    if (i.preview || i.webPage || !(i.kind === 'video' || i.kind === 'hls')) continue;
+    const p = byStem.get(nameStem(i.url)) || (only && shownName(i) && shownName(i) === shownName(only) ? only.url : null);
     if (p) i.thumbVideo = p;
   }
+  items.sort((a, b) => (a.preview ? 1 : 0) - (b.preview ? 1 : 0)); // stable: keeps the order otherwise
 }
 
 // ---------- messages ----------

@@ -175,7 +175,7 @@ main { position: relative; min-height: 0; overflow: hidden; }
   background: var(--accent);
   box-shadow: 0 0 0 2px #fff;
 }
-.tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tile img, .tile video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 
 .yt { display: grid; gap: 14px; justify-items: center; max-height: 100%; min-height: 0; }
 .yt img { max-height: calc(100vh - 260px); border-radius: 12px; }

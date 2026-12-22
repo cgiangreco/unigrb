@@ -80,22 +80,25 @@ function kindLabel(i) {
 
 function thumbFor(i, cls = 'thumb') {
   const box = el('div', { class: cls });
-  if (i.thumb) {
-    // Fallbacks: thumbAlt (e.g. the player's cover when the page's thumbnail fails), then the label.
+  // Order: the site's moving preview, the image (then thumbAlt), the text label.
+  const showImage = () => {
     const srcs = [i.thumb, i.thumbAlt].filter(Boolean);
+    if (!srcs.length) return box.replaceChildren(kindLabel(i));
     const img = el('img', { src: srcs.shift(), alt: '', referrerPolicy: 'no-referrer', loading: 'lazy', decoding: 'async' });
     img.addEventListener('error', () => (srcs.length ? (img.src = srcs.shift()) : box.replaceChildren(kindLabel(i))));
-    box.append(img);
-  } else if (i.thumbVideo) {
+    box.replaceChildren(img);
+  };
+  if (i.thumbVideo) {
     // A site's hover preview: plays like a GIF, always muted.
     const v = el('video', { src: i.thumbVideo, muted: true, loop: true, autoplay: true, playsInline: true, preload: 'auto', disablePictureInPicture: true });
     v.muted = true;
     v.volume = 0;
     v.addEventListener('volumechange', () => { if (!v.muted) v.muted = true; });
-    v.addEventListener('error', () => box.replaceChildren(kindLabel(i)));
+    v.addEventListener('error', showImage);
+    if (i.thumb) v.poster = i.thumb;
     box.append(v);
   } else {
-    box.append(kindLabel(i));
+    showImage();
   }
   return box;
 }
