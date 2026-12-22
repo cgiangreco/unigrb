@@ -320,11 +320,7 @@ function render() {
   $('#list').replaceChildren(
     ...shown.map((i) => {
       const d = describe(i);
-      const thumb = thumbFor(i);
-      thumb.classList.add('clickable');
-      thumb.title = t('act.preview');
-      thumb.append(el('span', { class: 'play' }, i.kind === 'image' ? '⤢' : '▶'));
-      thumb.addEventListener('click', () => openViewer(i));
+      const thumb = thumbOf(i);
       const can = selectable(i);
       const box = selecting
         ? el('input', { type: 'checkbox', class: 'pick', checked: selected.has(i.key), disabled: !can,
@@ -354,6 +350,22 @@ function render() {
       );
     }),
   );
+}
+
+// The list is rebuilt on every update (several times a second while downloading).
+// Reusing each thumbnail keeps images from reloading and blinking.
+const thumbs = new Map(); // item key -> { src, node }
+function thumbOf(i) {
+  const src = (i.thumb || '') + '|' + i.kind;
+  const have = thumbs.get(i.key);
+  if (have && have.src === src) return have.node;
+  const node = thumbFor(i);
+  node.classList.add('clickable');
+  node.title = t('act.preview');
+  node.append(el('span', { class: 'play' }, i.kind === 'image' ? '⤢' : '▶'));
+  node.addEventListener('click', () => openViewer(items.find((x) => x.key === i.key) || i));
+  thumbs.set(i.key, { src, node });
+  return node;
 }
 
 function copyCommand(url, quality, referer, button) {

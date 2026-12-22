@@ -12,7 +12,7 @@ const CDN_KEY_BY_PATH = /(^|\.)(cdninstagram\.com|fbcdn\.net|twimg\.com)$/i;
 const MAX_ITEMS_PER_TAB = 3000;
 
 const STR_FIELDS = ['source', 'title', 'user', 'code', 'id', 'caption', 'thumb', 'quality', 'mime', 'referer', 'fp'];
-const NUM_FIELDS = ['takenAt', 'index', 'count', 'width', 'height', 'duration', 'size', 'variants'];
+const NUM_FIELDS = ['takenAt', 'index', 'count', 'width', 'height', 'duration', 'size', 'variants', 'frameId'];
 const BOOL_FIELDS = ['drm'];
 
 // ---------- state (mirrored to storage.session so it survives worker restarts) ----------
@@ -151,6 +151,26 @@ function onVisible(tabId, frameId, tokens) {
   save(tabId);
 }
 
+// Entries without a thumbnail get the one their frame reported (see extractor.js).
+function giveFrameThumb(s, it) {
+  const f = s.frameThumbs && s.frameThumbs[it.frameId];
+  if (!f || it.thumb || !(it.kind === 'hls' || it.kind === 'video' || it.kind === 'dash')) return false;
+  it.thumb = f.thumb;
+  if (!it.width && f.width) it.width = f.width;
+  if (!it.height && f.height) it.height = f.height;
+  if (!it.duration && f.duration) it.duration = f.duration;
+  return true;
+}
+
+function onFrameThumb(tabId, frameId, f) {
+  const s = tabState(tabId);
+  s.frameThumbs ??= {};
+  s.frameThumbs[frameId] = f;
+  let changed = false;
+  for (const it of Object.values(s.items)) if (it.frameId === frameId && giveFrameThumb(s, it)) changed = true;
+  if (changed) save(tabId);
+}
+
 function addItems(tabId, items, meta = {}) {
   const s = tabState(tabId);
   const vis = visibleSet(s);
@@ -160,6 +180,7 @@ function addItems(tabId, items, meta = {}) {
     const it = normalize(raw);
     if (!it || s.hidden[it.key]) continue;
     const cur = s.items[it.key];
+    if (!cur) giveFrameThumb(s, it);
     if (!cur && it.fp && Object.values(s.items).some((x) => x.fp === it.fp)) {
       s.hidden[it.key] = true; // the same stream is already listed
       continue;
@@ -276,7 +297,7 @@ function onHeaders(d) {
   // The frame that asked for it: video servers of embedded players often only accept
   // requests coming from that frame, so the stream page sends it as Referer/Origin.
   const from = d.documentUrl || d.originUrl || (d.initiator && d.initiator !== 'null' ? d.initiator + '/' : '');
-  const item = { url: d.url, kind, source: 'network', mime: ct || undefined, size: size || undefined, referer: /^https?:/.test(from) ? from : undefined };
+  const item = { url: d.url, kind, source: 'network', mime: ct || undefined, size: size || undefined, referer: /^https?:/.test(from) ? from : undefined, frameId: d.frameId };
   init().then(async () => {
     const meta = await tabMeta(d.tabId);
     if (kind === 'hls') await probePlaylist(d.tabId, item);
@@ -922,6 +943,7 @@ async function handle(msg, sender) {
     if (!sender.tab || sender.tab.id < 0 || !Array.isArray(msg.items)) return null;
     const tabId = sender.tab.id;
     const meta = { pageUrl: sender.tab.url, pageTitle: sender.tab.title };
+    for (const i of msg.items) if (i && typeof i === 'object') i.frameId = sender.frameId || 0;
     // Playlists the page loaded, with their text: look inside without fetching again.
     const playlists = msg.items.filter((i) => i && i.kind === 'hls' && typeof i.m3u8 === 'string' && i.m3u8.length < 2e6);
     addItems(tabId, msg.items.filter((i) => !playlists.includes(i)), meta);
@@ -935,6 +957,14 @@ async function handle(msg, sender) {
         }
       })().catch((e) => console.warn('unigrb: playlist', e));
     }
+    return null;
+  }
+  if (msg.type === 'frameThumb') {
+    if (!sender.tab || sender.tab.id < 0) return null;
+    const thumb = String(msg.thumb || '');
+    if (!/^https?:\/\//i.test(thumb) && !/^data:image\/jpeg;base64,/.test(thumb)) return null;
+    const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : undefined);
+    onFrameThumb(sender.tab.id, sender.frameId || 0, { thumb, width: num(msg.width), height: num(msg.height), duration: num(msg.duration) });
     return null;
   }
   if (msg.type === 'visible') {

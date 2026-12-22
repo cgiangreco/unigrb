@@ -330,15 +330,12 @@
     if (SITE === 'youtube') return; // yt-dlp handles youtube
     if (typeof text !== 'string' || text.length > 2e6 || !text.trimStart().startsWith('#EXTM3U')) return;
     emit({ source: 'page', kind: 'hls', url, referer: location.href, m3u8: text });
-    if (!streamsHere.has(url) && streamsHere.size < 20) streamsHere.set(url, false);
-    if (!thumbTimer) thumbTimer = setInterval(streamThumbs, 1500);
   }
 
-  // Thumbnails for those streams: the player's cover image (poster), or a small
-  // snapshot of the playing video (works for hls.js/MSE players; a locked video is skipped).
-  const streamsHere = new Map(); // playlist url -> got a thumbnail
-  let thumbTimer = 0;
-  let thumbTries = 0;
+  // Frame thumbnail: the cover image (poster) of the video playing in this frame, or a
+  // small snapshot of it (works for hls.js/MSE players; a locked video is skipped).
+  // The service worker gives it to entries from this frame that have no thumbnail.
+  // Not on sites with many videos per page, where it could land on the wrong entry.
   function playingVideo() {
     let best = null;
     for (const v of document.querySelectorAll('video')) {
@@ -361,26 +358,27 @@
       return null; // cross-origin video without CORS: the browser locks it
     }
   }
-  function streamThumbs() {
-    const pending = [...streamsHere].filter(([, done]) => !done).map(([u]) => u);
-    if (!pending.length || ++thumbTries > 120) {
-      clearInterval(thumbTimer);
-      thumbTimer = 0;
-      return;
-    }
+  let frameThumbSent = '';
+  function frameThumb() {
     const v = playingVideo();
-    const poster = document.querySelector('video[poster]');
-    const thumb = (v && v.poster && abs(v.poster)) || (v && v.currentTime > 0.5 && snapshot(v)) || (poster && abs(poster.poster));
+    const posterEl = document.querySelector('video[poster]');
+    const thumb = (v && v.poster && abs(v.poster)) || (v && v.currentTime > 0.5 && snapshot(v)) || (posterEl && abs(posterEl.poster));
     if (!thumb) return;
-    for (const url of pending) {
-      streamsHere.set(url, true);
-      emit({
-        source: 'page', kind: 'hls', url, thumb,
-        width: v ? v.videoWidth : undefined, height: v ? v.videoHeight : undefined,
+    const id = v ? (v.currentSrc || '') + '|' + v.poster : thumb; // once per video
+    if (id === frameThumbSent) return;
+    frameThumbSent = id;
+    window.postMessage({
+      [MSG]: true,
+      frameThumb: {
+        thumb,
+        width: v ? v.videoWidth : undefined,
+        height: v ? v.videoHeight : undefined,
         duration: v && Number.isFinite(v.duration) && v.duration > 0 ? Math.round(v.duration) : undefined,
-      });
-    }
+      },
+    }, '*');
   }
+  if (SITE === 'page') setInterval(frameThumb, 2000);
+
   // Playlists are small text files; don't read video segments as text.
   const PLAYLIST_CT = /mpegurl|text\/plain|octet-stream|^$/i;
   const SEGMENT_EXT = /\.(ts|m4s|mp4|m4a|m4v|aac|mp3|webm|jpe?g|png|gif|webp|woff2?|js|css)(?:[?#]|$)/i;
