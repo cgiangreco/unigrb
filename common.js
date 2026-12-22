@@ -81,11 +81,34 @@ function kindLabel(i) {
 function thumbFor(i, cls = 'thumb') {
   const box = el('div', { class: cls });
   // Order: the site's moving preview, the images (i.thumbs, in turn), the text label.
+  // When no thumbnail shows, the label explains (on hover) which ones unigrb knew and
+  // what happened: "site: didn't load · page: none · frame: none".
+  const failed = [];
+  const explain = () => {
+    if (!i.thumbFrom || typeof t !== 'function') return;
+    box.title = ['site', 'page', 'frame']
+      .map((f) => t('thumb.' + f) + ': ' + t(failed.includes(f) ? 'thumb.failed' : 'thumb.none'))
+      .join(' · ');
+  };
   const showImage = () => {
     const srcs = (i.thumbs && i.thumbs.length ? [...i.thumbs] : [i.thumb]).filter(Boolean);
-    if (!srcs.length) return box.replaceChildren(kindLabel(i));
+    const from = i.thumbs && i.thumbFrom ? [...i.thumbFrom] : [];
+    if (!srcs.length) {
+      explain();
+      return box.replaceChildren(kindLabel(i));
+    }
     const img = el('img', { src: srcs.shift(), alt: '', referrerPolicy: 'no-referrer', loading: 'lazy', decoding: 'async' });
-    img.addEventListener('error', () => (srcs.length ? (img.src = srcs.shift()) : box.replaceChildren(kindLabel(i))));
+    let cur = from.shift();
+    img.addEventListener('error', () => {
+      if (cur) failed.push(cur);
+      if (srcs.length) {
+        cur = from.shift();
+        img.src = srcs.shift();
+      } else {
+        explain();
+        box.replaceChildren(kindLabel(i));
+      }
+    });
     box.replaceChildren(img);
   };
   if (i.thumbVideo) {

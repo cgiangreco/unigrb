@@ -373,7 +373,7 @@ function thumbOf(i) {
   if (have && have.src === src) return have.node;
   const node = thumbFor(i);
   node.classList.add('clickable');
-  node.title = t('act.preview');
+  if (!node.title) node.title = t('act.preview');
   node.append(el('span', { class: 'play' }, i.kind === 'image' ? '⤢' : '▶'));
   node.addEventListener('click', () => openViewer(items.find((x) => x.key === i.key) || i));
   thumbs.set(i.key, { src, node });

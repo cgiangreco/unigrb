@@ -1229,10 +1229,15 @@ function sortedItems(s) {
   // snapshot, or the helper's). Frames never push out the site's own.
   for (const i of items) {
     const page = s.pageThumb && !i.preview && !i.webPage && (i.kind === 'hls' || i.kind === 'video') ? s.pageThumb : null;
-    const list = [...new Set([i.thumb, page, i.frame].filter(Boolean))];
-    if (!list.length) continue;
-    i.thumbs = list;
-    i.thumb = list[0];
+    // Where each came from, for the popup's explanation when none loads.
+    const pairs = [];
+    for (const [src, from] of [[i.thumb, 'site'], [page, 'page'], [i.frame, 'frame']]) {
+      if (src && !pairs.some((p) => p[0] === src)) pairs.push([src, from]);
+    }
+    i.thumbFrom = pairs.map((p) => p[1]);
+    if (!pairs.length) continue;
+    i.thumbs = pairs.map((p) => p[0]);
+    i.thumb = i.thumbs[0];
   }
   return items;
 }
@@ -1337,21 +1342,6 @@ function linkPreviews(items, videoPage) {
   items.sort((a, b) => (a.preview ? 1 : 0) - (b.preview ? 1 : 0)); // stable: keeps the order otherwise
 }
 
-// Popup open and a video entry without any thumbnail: ask the page to report everything
-// again (what a reload would do, without reloading). At most every 5 s per tab.
-const lastRescan = new Map();
-function askRescan(tabId, items) {
-  if (tabId == null || tabId < 0) return;
-  if (!items.some((i) => (i.kind === 'video' || i.kind === 'hls') && !i.preview && !i.webPage && !i.thumb && !i.thumbVideo)) return;
-  if (Date.now() - (lastRescan.get(tabId) || 0) < 5000) return;
-  lastRescan.set(tabId, Date.now());
-  try {
-    chrome.tabs.sendMessage(tabId, { type: 'unigrb-rescan' }).catch(() => {});
-  } catch {
-    /* never let this break the list */
-  }
-}
-
 // ---------- messages ----------
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -1423,11 +1413,6 @@ async function handle(msg, sender) {
       await reconcileRunning();
       const byKey = latestJobs();
       const items = s ? sortedItems(s) : [];
-      try {
-        askRescan(msg.tabId, items);
-      } catch {
-        /* optional */
-      }
       const history = await allHistory();
       const histByKey = {};
       const histByUrl = {};

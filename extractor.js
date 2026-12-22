@@ -95,25 +95,6 @@
   let queue = [];
   let timer = 0;
 
-  const lastSent = new Map(); // key -> last item sent, for a re-report
-
-  // The popup found entries without a thumbnail: report everything again, as after a
-  // page reload (the page's thumbnail, the player's snapshot, all entries).
-  window.addEventListener('message', (e) => {
-    if (e.source !== window || !e.data || e.data[MSG] !== true || e.data.rescan !== true) return;
-    pageThumbSent = '';
-    frameThumbSent = '';
-    for (const it of lastSent.values()) queue.push({ ...it });
-    if (queue.length && !timer) timer = setTimeout(flush, 50);
-    for (const step of [() => SITE === 'page' && frameThumb(), pageThumb, scanDom]) {
-      try {
-        step();
-      } catch {
-        /* page not ready */
-      }
-    }
-  });
-
   function emit(item) {
     item.url = abs(item.url);
     if (!item.url) return;
@@ -124,7 +105,6 @@
     const richness = Object.keys(item).length;
     if ((sent.get(item.key) || 0) >= richness) return;
     sent.set(item.key, richness);
-    lastSent.set(item.key, item);
     queue.push(item);
     if (!timer) timer = setTimeout(flush, 250);
   }
