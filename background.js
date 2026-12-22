@@ -239,10 +239,38 @@ function addItems(tabId, items, meta = {}) {
     keys.sort((a, b) => s.items[a].detectedAt - s.items[b].detectedAt);
     for (const k of keys.slice(0, keys.length - MAX_ITEMS_PER_TAB)) delete s.items[k];
   }
+  if (mergeSameUrl(s)) changed = true;
   if (changed) {
     save(tabId);
     updateBadge(tabId);
   }
+}
+
+// Two entries with the exact same address (e.g. a signed link updated to the newest
+// one that another entry already had): one entry. The older one stays (its history
+// and saved ✓), filled in with what the other knew. "yt-dlp this page" entries
+// (key with #) are a different action and stay separate.
+function mergeSameUrl(s) {
+  const byUrl = new Map();
+  let changed = false;
+  const list = Object.values(s.items).sort((a, b) => (a.detectedAt || 0) - (b.detectedAt || 0));
+  for (const it of list) {
+    if (it.key.includes('#')) continue;
+    const keep = byUrl.get(it.url);
+    if (!keep) {
+      byUrl.set(it.url, it);
+      continue;
+    }
+    for (const [f, v] of Object.entries(it)) if (keep[f] == null) keep[f] = v;
+    if ((it.seenAt || 0) > (keep.seenAt || 0)) {
+      keep.seenAt = it.seenAt;
+      keep.seenPos = it.seenPos;
+    }
+    s.hidden[it.key] = true;
+    delete s.items[it.key];
+    changed = true;
+  }
+  return changed;
 }
 
 // Many sites only hand out their files to requests from their own pages (the page as
@@ -1307,10 +1335,16 @@ async function handle(msg, sender) {
       const items = s ? sortedItems(s) : [];
       const history = await allHistory();
       const histByKey = {};
-      for (const e of history) if (e.key && !histByKey[e.key]) histByKey[e.key] = e; // newest first
+      const histByUrl = {};
+      for (const e of history) {
+        if (e.key && !histByKey[e.key]) histByKey[e.key] = e; // newest first
+        if (e.url && !histByUrl[e.url]) histByUrl[e.url] = e;
+      }
       for (const i of items) {
         if (byKey[i.key]) i.job = byKey[i.key];
-        if (histByKey[i.key]) i.hist = histByKey[i.key];
+        // By address too: an entry merged into another (same address) keeps its saved ✓.
+        const h = histByKey[i.key] || (!i.key.includes('#') && histByUrl[i.url]);
+        if (h) i.hist = h;
       }
       return { items };
     }
