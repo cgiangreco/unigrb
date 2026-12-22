@@ -341,7 +341,9 @@ function queueFrameGrab(tabId, it) {
 
 async function grabFrame(tabId, key) {
   const it = state.get(tabId) && state.get(tabId).items[key];
-  if (!it || it.thumb || it.webPage || state.get(tabId).pageThumb || !(await helperAvailable())) return;
+  // Also on pages with their own thumbnail: that one may only load on the site itself,
+  // and the frame is the fallback (thumbAlt) in the popup.
+  if (!it || it.thumb || it.webPage || !(await helperAvailable())) return;
   const referer = it.kind === 'hls' || it.needsReferer ? refererFor(it) : '';
   const r = await helperRequest({ cmd: 'thumb', url: it.url, referer, ua: navigator.userAgent });
   const cur = state.get(tabId) && state.get(tabId).items[key];
