@@ -353,6 +353,13 @@ async function probePlaylist(tabId, item, given) {
 
   const lines = text.split(/\r?\n/);
   item.fp = playlistPrint(lines, item.url);
+  // Live streams (cam widgets, live TV) never end: yt-dlp would record forever and hold
+  // up every other download. unigrb saves finished videos, so they stay off the list.
+  if (await isLive(text, lines, item.url)) {
+    s.hidden[keyOf(item.url)] = true;
+    save(tabId);
+    return;
+  }
   if (text.includes('#EXT-X-STREAM-INF')) {
     let variants = 0;
     let best = null;
@@ -384,6 +391,25 @@ async function probePlaylist(tabId, item, given) {
     if (dur) item.duration = Math.round(dur);
   }
   save(tabId);
+}
+
+// A media playlist without an end marker is live. For a master playlist, look at its
+// first variant. Unreadable variant: assume not live.
+function liveMedia(text) {
+  return text.includes('#EXTINF') && !text.includes('#EXT-X-ENDLIST') && !/#EXT-X-PLAYLIST-TYPE:\s*VOD/i.test(text);
+}
+
+async function isLive(text, lines, base) {
+  if (!text.includes('#EXT-X-STREAM-INF')) return liveMedia(text);
+  const i = lines.findIndex((l) => l.startsWith('#EXT-X-STREAM-INF'));
+  const next = lines.slice(i + 1).find((l) => l.trim() && !l.trim().startsWith('#'));
+  if (!next) return false;
+  try {
+    const r = await fetch(new URL(next.trim(), base).href, { credentials: 'include' });
+    return r.ok && liveMedia(await r.text());
+  } catch {
+    return false;
+  }
 }
 
 function hide(s, url) {
