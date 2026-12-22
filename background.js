@@ -1345,7 +1345,11 @@ function askRescan(tabId, items) {
   if (!items.some((i) => (i.kind === 'video' || i.kind === 'hls') && !i.preview && !i.webPage && !i.thumb && !i.thumbVideo)) return;
   if (Date.now() - (lastRescan.get(tabId) || 0) < 5000) return;
   lastRescan.set(tabId, Date.now());
-  chrome.tabs.sendMessage(tabId, { type: 'unigrb-rescan' }).catch(() => {});
+  try {
+    chrome.tabs.sendMessage(tabId, { type: 'unigrb-rescan' }).catch(() => {});
+  } catch {
+    /* never let this break the list */
+  }
 }
 
 // ---------- messages ----------
@@ -1419,7 +1423,11 @@ async function handle(msg, sender) {
       await reconcileRunning();
       const byKey = latestJobs();
       const items = s ? sortedItems(s) : [];
-      askRescan(msg.tabId, items);
+      try {
+        askRescan(msg.tabId, items);
+      } catch {
+        /* optional */
+      }
       const history = await allHistory();
       const histByKey = {};
       const histByUrl = {};
