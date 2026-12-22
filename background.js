@@ -79,7 +79,7 @@ function clearTab(tabId) {
 
 function updateBadge(tabId) {
   const s = state.get(tabId);
-  const n = s ? Object.values(s.items).filter((i) => i.kind !== 'image').length : 0;
+  const n = s ? Object.values(s.items).filter((i) => i.kind !== 'image' && !i.webPage).length : 0;
   chrome.action.setBadgeText({ tabId, text: n ? (n > 999 ? '999+' : String(n)) : '' }).catch(() => {});
 }
 
@@ -224,6 +224,7 @@ function addItems(tabId, items, meta = {}) {
     if (meta.pageTitle) it.pageTitle = String(meta.pageTitle).slice(0, 300);
     s.items[it.key] = it;
     changed = true;
+    queueWebPageCheck(tabId, it);
   }
   const keys = Object.keys(s.items);
   if (keys.length > MAX_ITEMS_PER_TAB) {
@@ -233,6 +234,75 @@ function addItems(tabId, items, meta = {}) {
   if (changed) {
     save(tabId);
     updateBadge(tabId);
+  }
+}
+
+// Some addresses only work inside the site's player: requested like a download (no
+// page as referrer), the server sends a web page instead of the video. New video
+// entries are checked by their first bytes; those get webPage: true, and the popup
+// tucks them away at the bottom. Not for big sites whose video servers always answer.
+const NO_PAGE_CHECK = /(^|\.)(cdninstagram\.com|instagram\.com|fbcdn\.net|facebook\.com|twimg\.com|x\.com|googlevideo\.com|youtube\.com|ytimg\.com|tiktokcdn\.com|tiktokcdn-us\.com|threads\.(net|com))$/i;
+const pageCheckQueue = [];
+const pageChecked = new Set(); // url keys already checked or queued
+let pageChecking = 0;
+
+function queueWebPageCheck(tabId, it) {
+  if (it.kind !== 'video' || pageChecked.has(it.key) || !/^https?:/i.test(it.url)) return;
+  let host = '';
+  try {
+    host = new URL(it.url).hostname;
+  } catch {
+    return;
+  }
+  if (NO_PAGE_CHECK.test(host)) return;
+  pageChecked.add(it.key);
+  pageCheckQueue.push([tabId, it.key]);
+  pumpPageChecks();
+}
+
+function pumpPageChecks() {
+  while (pageChecking < 3 && pageCheckQueue.length) {
+    const [tabId, key] = pageCheckQueue.shift();
+    const it = state.get(tabId) && state.get(tabId).items[key];
+    if (!it) continue;
+    pageChecking++;
+    servesWebPage(it.url)
+      .then((page) => {
+        const cur = state.get(tabId) && state.get(tabId).items[key];
+        if (page && cur && !cur.webPage) {
+          cur.webPage = true;
+          save(tabId);
+          updateBadge(tabId);
+        }
+      })
+      .finally(() => {
+        pageChecking--;
+        pumpPageChecks();
+      });
+  }
+}
+
+async function servesWebPage(url) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const r = await fetch(url, {
+      headers: { Range: 'bytes=0-1023' }, credentials: 'include', cache: 'no-store',
+      referrerPolicy: 'no-referrer', signal: ctrl.signal,
+    });
+    const ct = (r.headers.get('content-type') || '').toLowerCase();
+    if (/text\/html|application\/xhtml/.test(ct)) return true;
+    if (!r.body) return false;
+    const reader = r.body.getReader();
+    const { value } = await reader.read();
+    reader.cancel().catch(() => {});
+    const head = new TextDecoder().decode((value || new Uint8Array()).slice(0, 300)).trimStart().toLowerCase();
+    return head.startsWith('<!doctype html') || head.startsWith('<html');
+  } catch {
+    return false; // unreachable or too slow: leave it in the list
+  } finally {
+    clearTimeout(timer);
+    ctrl.abort();
   }
 }
 
@@ -713,6 +783,16 @@ async function checkNotVideo(id) {
   if (!d || !/^text\/html/i.test(d.mime || '')) return false;
   chrome.downloads.removeFile(id).catch(() => {});
   await histUpdate((e) => e.downloadId === id, { status: 'error', error: 'err.not_video' });
+  // Tuck the entry away like the ones the check found.
+  const key = keyOf(d.url || '');
+  for (const [tabId, st] of state) {
+    const it = st.items[key];
+    if (it && !it.webPage) {
+      it.webPage = true;
+      save(tabId);
+      updateBadge(tabId);
+    }
+  }
   return true;
 }
 

@@ -9,6 +9,9 @@ const I18N = (() => {
     en: {
       'app.settings': 'settings',
       'popup.page': 'no results? yt-dlp this page',
+      'popup.web_pages_show': 'show {n} that only give a web page',
+      'popup.web_pages_hide': 'hide {n} that only give a web page',
+      'popup.web_pages_tip': 'the site answers these with a web page instead of the video: they only work inside its player',
       'z.title': 'download {n} files as one zip?',
       'z.zip': 'as zip',
       'z.separate': 'one by one',
@@ -174,6 +177,9 @@ const I18N = (() => {
     de: {
       'app.settings': 'einstellungen',
       'popup.page': 'nichts gefunden? seite mit yt-dlp laden',
+      'popup.web_pages_show': '{n} zeigen, die nur eine webseite liefern',
+      'popup.web_pages_hide': '{n} ausblenden, die nur eine webseite liefern',
+      'popup.web_pages_tip': 'die seite schickt hier eine webseite statt des videos: sie funktionieren nur in ihrem player',
       'z.title': '{n} dateien als eine zip laden?',
       'z.zip': 'als zip',
       'z.separate': 'einzeln',
@@ -339,6 +345,9 @@ const I18N = (() => {
     fr: {
       'app.settings': 'paramètres',
       'popup.page': 'aucun résultat ? yt-dlp sur cette page',
+      'popup.web_pages_show': "afficher les {n} qui ne donnent qu'une page web",
+      'popup.web_pages_hide': "masquer les {n} qui ne donnent qu'une page web",
+      'popup.web_pages_tip': 'le site renvoie une page web au lieu de la vidéo : ils ne marchent que dans son lecteur',
       'z.title': 'télécharger {n} fichiers en un seul zip ?',
       'z.zip': 'en zip',
       'z.separate': 'un par un',
@@ -504,6 +513,9 @@ const I18N = (() => {
     es: {
       'app.settings': 'ajustes',
       'popup.page': '¿sin resultados? yt-dlp en esta página',
+      'popup.web_pages_show': 'mostrar {n} que solo dan una página web',
+      'popup.web_pages_hide': 'ocultar {n} que solo dan una página web',
+      'popup.web_pages_tip': 'el sitio responde con una página web en vez del vídeo: solo funcionan dentro de su reproductor',
       'z.title': '¿descargar {n} archivos en un solo zip?',
       'z.zip': 'en zip',
       'z.separate': 'uno por uno',
@@ -669,6 +681,9 @@ const I18N = (() => {
     it: {
       'app.settings': 'impostazioni',
       'popup.page': 'nessun risultato? yt-dlp su questa pagina',
+      'popup.web_pages_show': 'mostra {n} che danno solo una pagina web',
+      'popup.web_pages_hide': 'nascondi {n} che danno solo una pagina web',
+      'popup.web_pages_tip': 'il sito risponde con una pagina web invece del video: funzionano solo nel suo player',
       'z.title': 'scaricare {n} file in un unico zip?',
       'z.zip': 'come zip',
       'z.separate': 'uno alla volta',
@@ -834,6 +849,9 @@ const I18N = (() => {
     pt: {
       'app.settings': 'configurações',
       'popup.page': 'sem resultados? yt-dlp nesta página',
+      'popup.web_pages_show': 'mostrar {n} que só dão uma página web',
+      'popup.web_pages_hide': 'ocultar {n} que só dão uma página web',
+      'popup.web_pages_tip': 'o site responde com uma página web em vez do vídeo: só funcionam dentro do player dele',
       'z.title': 'baixar {n} arquivos em um único zip?',
       'z.zip': 'em zip',
       'z.separate': 'um por um',
@@ -999,6 +1017,9 @@ const I18N = (() => {
     nl: {
       'app.settings': 'instellingen',
       'popup.page': 'geen resultaten? yt-dlp op deze pagina',
+      'popup.web_pages_show': '{n} tonen die alleen een webpagina geven',
+      'popup.web_pages_hide': '{n} verbergen die alleen een webpagina geven',
+      'popup.web_pages_tip': 'de site antwoordt met een webpagina in plaats van de video: ze werken alleen in de speler van de site',
       'z.title': '{n} bestanden als één zip downloaden?',
       'z.zip': 'als zip',
       'z.separate': 'een voor een',
@@ -1164,6 +1185,9 @@ const I18N = (() => {
     pl: {
       'app.settings': 'ustawienia',
       'popup.page': 'brak wyników? yt-dlp na tej stronie',
+      'popup.web_pages_show': 'pokaż {n}, które dają tylko stronę',
+      'popup.web_pages_hide': 'ukryj {n}, które dają tylko stronę',
+      'popup.web_pages_tip': 'strona odpowiada stroną internetową zamiast filmu: działają tylko w jej odtwarzaczu',
       'z.title': 'pobrać {n} plików jako jeden zip?',
       'z.zip': 'jako zip',
       'z.separate': 'pojedynczo',
@@ -1329,6 +1353,9 @@ const I18N = (() => {
     tr: {
       'app.settings': 'ayarlar',
       'popup.page': 'sonuç yok mu? bu sayfayı yt-dlp ile indir',
+      'popup.web_pages_show': 'yalnızca web sayfası veren {n} öğeyi göster',
+      'popup.web_pages_hide': 'yalnızca web sayfası veren {n} öğeyi gizle',
+      'popup.web_pages_tip': 'site bunlara video yerine web sayfasıyla yanıt veriyor: yalnızca kendi oynatıcısında çalışıyorlar',
       'z.title': '{n} dosya tek bir zip olarak indirilsin mi?',
       'z.zip': 'zip olarak',
       'z.separate': 'tek tek',
@@ -1494,6 +1521,9 @@ const I18N = (() => {
     ru: {
       'app.settings': 'настройки',
       'popup.page': 'ничего не нашлось? yt-dlp для этой страницы',
+      'popup.web_pages_show': 'показать {n}, которые дают только веб-страницу',
+      'popup.web_pages_hide': 'скрыть {n}, которые дают только веб-страницу',
+      'popup.web_pages_tip': 'сайт отвечает на них веб-страницей вместо видео: они работают только в его плеере',
       'z.title': 'скачать {n} файлов одним zip?',
       'z.zip': 'одним zip',
       'z.separate': 'по одному',
@@ -1659,6 +1689,9 @@ const I18N = (() => {
     ja: {
       'app.settings': '設定',
       'popup.page': '見つからない？このページを yt-dlp で',
+      'popup.web_pages_show': 'ウェブページしか返さない {n} 件を表示',
+      'popup.web_pages_hide': 'ウェブページしか返さない {n} 件を隠す',
+      'popup.web_pages_tip': 'サイトが動画ではなくウェブページを返します（サイトのプレーヤー内でのみ動作します）',
       'z.title': '{n} 個のファイルを 1 つの zip でダウンロードしますか？',
       'z.zip': 'zip で',
       'z.separate': '1 つずつ',
@@ -1824,6 +1857,9 @@ const I18N = (() => {
     zh: {
       'app.settings': '设置',
       'popup.page': '没找到？用 yt-dlp 下载此页',
+      'popup.web_pages_show': '显示 {n} 个只返回网页的条目',
+      'popup.web_pages_hide': '隐藏 {n} 个只返回网页的条目',
+      'popup.web_pages_tip': '网站对这些返回的是网页而不是视频：只能在它自己的播放器里播放',
       'z.title': '将 {n} 个文件打包成一个 zip 下载？',
       'z.zip': '打包 zip',
       'z.separate': '逐个下载',
@@ -1989,6 +2025,9 @@ const I18N = (() => {
     ko: {
       'app.settings': '설정',
       'popup.page': '결과가 없나요? 이 페이지를 yt-dlp로',
+      'popup.web_pages_show': '웹페이지만 주는 {n}개 보기',
+      'popup.web_pages_hide': '웹페이지만 주는 {n}개 숨기기',
+      'popup.web_pages_tip': '사이트가 영상 대신 웹페이지로 응답해요: 사이트 플레이어 안에서만 재생돼요',
       'z.title': '파일 {n}개를 zip 하나로 받을까요?',
       'z.zip': 'zip으로',
       'z.separate': '하나씩',
@@ -2153,6 +2192,9 @@ const I18N = (() => {
     ar: {
       'app.settings': 'الإعدادات',
       'popup.page': 'لا نتائج؟ نزّل الصفحة بـ yt-dlp',
+      'popup.web_pages_show': 'إظهار {n} لا تعطي إلا صفحة ويب',
+      'popup.web_pages_hide': 'إخفاء {n} لا تعطي إلا صفحة ويب',
+      'popup.web_pages_tip': 'يرد الموقع على هذه بصفحة ويب بدلًا من الفيديو: تعمل فقط داخل مشغّله',
       'z.title': 'تنزيل {n} ملفات في ملف zip واحد؟',
       'z.zip': 'كملف zip',
       'z.separate': 'واحدًا تلو الآخر',

@@ -10,6 +10,7 @@ let ytQuality = 'best';
 let helperOk = true;
 // Select mode: checkboxes on the items, "download all" becomes "download n selected".
 let selecting = false;
+let showWebPages = false; // the folded group of entries that only give a web page
 const selected = new Set();
 let lastPicked = null; // for shift-click ranges // false: yt-dlp items get "copy command" instead of downloading here
 // While a quality dropdown is open, list refreshes wait (rebuilding would close it).
@@ -256,7 +257,7 @@ function actionsFor(i) {
 
 // Items that can be part of a multi-download.
 function selectable(i) {
-  if (blockedReason(i)) return false;
+  if (blockedReason(i) || i.webPage) return false;
   return i.kind === 'video' || i.kind === 'image' || i.kind === 'hls' || (i.kind === 'ytdlp' && helperOk);
 }
 
@@ -288,13 +289,16 @@ function render() {
   renderPending = false;
   const videos = items.filter(isVideo);
   const images = items.filter((i) => !isVideo(i));
-  $('#tab-video .n').textContent = videos.length;
-  $('#tab-image .n').textContent = images.length;
+  $('#tab-video .n').textContent = videos.filter((i) => !i.webPage).length;
+  $('#tab-image .n').textContent = images.filter((i) => !i.webPage).length;
   $('#tab-image').hidden = images.length === 0;
   if (!images.length && filter === 'image') filter = 'video';
   for (const tb of document.querySelectorAll('.tab')) tb.classList.toggle('active', tb.dataset.filter === filter);
 
-  const shown = filter === 'video' ? videos : images;
+  const all = filter === 'video' ? videos : images;
+  // Entries that only give a web page go last, folded away unless opened.
+  const webPages = all.filter((i) => i.webPage);
+  const shown = [...all.filter((i) => !i.webPage), ...(showWebPages ? webPages : [])];
   for (const k of [...selected]) if (!items.some((i) => i.key === k && selectable(i))) selected.delete(k);
   const pickable = shown.filter(selectable);
   if (selecting) {
@@ -332,7 +336,7 @@ function render() {
         if (!selecting || !can || e.target.closest('button, a, select, input, label, .clickable')) return;
         pick(i, shown, e);
       };
-      return el('li', { class: 'item' + (i.onScreen ? ' on-screen' : '') + (selected.has(i.key) ? ' picked' : ''), onclick: onRow },
+      return el('li', { class: 'item' + (i.onScreen ? ' on-screen' : '') + (selected.has(i.key) ? ' picked' : '') + (i.webPage ? ' web-page' : ''), onclick: onRow },
         box,
         thumb,
         el('div', { class: 'info' },
@@ -350,6 +354,13 @@ function render() {
       );
     }),
   );
+  if (webPages.length) {
+    const fold = el('li', { class: 'fold' },
+      el('button', { class: 'ghost small', title: t('popup.web_pages_tip'), onclick: () => { showWebPages = !showWebPages; render(); } },
+        t(showWebPages ? 'popup.web_pages_hide' : 'popup.web_pages_show', { n: webPages.length })));
+    const first = $('#list').querySelector('.web-page');
+    $('#list').insertBefore(fold, first);
+  }
 }
 
 // The list is rebuilt on every update (several times a second while downloading).

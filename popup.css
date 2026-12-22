@@ -295,3 +295,9 @@ button.small { font-size: 12px; padding: 4px 8px; }
 html.popup, html.popup body { overflow: hidden; }
 #list.selecting .item { cursor: pointer; user-select: none; }
 #list.selecting .item:has(.pick:disabled) { cursor: default; }
+
+/* Entries that only give a web page: folded group at the bottom. */
+.fold { list-style: none; padding: 8px 12px 10px; text-align: center; }
+.fold button { color: var(--muted); }
+.item.web-page { opacity: .55; }
+.item.web-page:hover { opacity: .85; }
