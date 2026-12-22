@@ -412,6 +412,12 @@ async function isLive(text, lines, base) {
   }
 }
 
+function markCancelled(id) {
+  if (jobs[id]) jobs[id].status = 'cancelled';
+  histUpdate((e) => e.jobId === id && e.status === 'running', { status: 'cancelled' });
+  saveJobs();
+}
+
 function hide(s, url) {
   const k = keyOf(url);
   s.hidden[k] = true;
@@ -854,8 +860,8 @@ function onNative(m) {
     histUpdate((e) => e.jobId === j.id, { status: 'complete', file: j.file, folder: j.folder })
       .then(() => finishReplace((e) => e.jobId === j.id));
   } else if (m.type === 'cancelled') {
-    j.status = 'cancelled';
-    histUpdate((e) => e.jobId === j.id, { status: 'cancelled' });
+    markCancelled(j.id);
+    return;
   } else if (m.type === 'error') {
     j.status = 'error';
     j.error = String(m.error || 'failed').slice(0, 500);
@@ -1045,9 +1051,19 @@ async function handle(msg, sender) {
       item.seenAt = Date.now();
       return startYtdlp(item, msg.quality, msg.tabId);
     }
-    case 'cancelJob':
-      if (port && jobs[msg.job]) port.postMessage({ cmd: 'cancel', job: msg.job });
+    case 'cancelJob': {
+      const j = jobs[msg.job];
+      if (port && j && j.status === 'running') {
+        port.postMessage({ cmd: 'cancel', job: msg.job });
+        // If the helper doesn't confirm (stuck or gone), end it in the list anyway.
+        setTimeout(() => {
+          if (jobs[msg.job] && jobs[msg.job].status === 'running') markCancelled(msg.job);
+        }, 5000);
+      } else {
+        markCancelled(msg.job); // no helper connection: nothing left to stop
+      }
       return { ok: true };
+    }
     case 'openFile':
     case 'revealFile': {
       // yt-dlp files: the helper opens them (browser downloads use downloads.open/show directly).

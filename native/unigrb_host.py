@@ -45,6 +45,7 @@ out_lock = threading.Lock()
 # "confirm you're not a bot" check.
 run_slot = threading.Semaphore(1)
 cancelled = set()  # jobs cancelled while still waiting for their turn
+closing = threading.Event()  # the browser side went away: stop everything
 
 CHROME_EXT_ID = "ifngahlaebgempilfomgonfedmpenfgb"  # pinned by "key" in manifest.json
 CHROMIUM_DIRS = {  # config folder -> yt-dlp browser name (decides the cookie keyring)
@@ -222,11 +223,33 @@ def run_job(job, url, quality, folder, browser, conflict, extra):
     os.makedirs(outdir, exist_ok=True)
     send({"type": "progress", "job": job, "stage": "queued"})
     with run_slot:
-        if job in cancelled:
+        if job in cancelled or closing.is_set():
             cancelled.discard(job)
             send({"type": "cancelled", "job": job})
             return
         run_attempts(job, found, url, quality, outdir, browser, conflict, token, extra)
+
+
+def job_files(outdir, token):
+    return glob.glob(os.path.join(glob.escape(outdir), f"*.unigrb-{token}.*"))
+
+
+def finished_file(outdir, token):
+    """The job's complete output, if yt-dlp got that far (no pieces still being written)."""
+    files = job_files(outdir, token)
+    if any(re.search(r"\.(part|ytdl|temp)$|\.part-Frag|\.f\d+\.\w+$", f) for f in files):
+        return None
+    done = [f for f in files if re.search(r"\.(mp4|mkv|webm|mov|m4a|mp3|opus|ts)$", f)]
+    return max(done, key=os.path.getsize) if done else None
+
+
+def remove_pieces(outdir, token):
+    """After a cancel or failure: delete the half-written pieces of this job."""
+    for f in job_files(outdir, token):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
 
 
 def run_attempts(job, found, url, quality, outdir, browser, conflict, token, extra):
@@ -265,7 +288,16 @@ def run_attempts(job, found, url, quality, outdir, browser, conflict, token, ext
                 last_error = line[6:].strip()
         code = p.wait()
         jobs.pop(job, None)
+        if code in (-signal.SIGTERM, -signal.SIGINT):
+            remove_pieces(outdir, token)
+            send({"type": "cancelled", "job": job})
+            return
+        if code != 0 and finished_file(outdir, token):
+            # yt-dlp failed after the video was complete (e.g. a metadata step at the
+            # end): keep the video and give it its proper name.
+            file, code = None, 0
         if code == 0:
+            file = file if file and os.path.isfile(file) else finished_file(outdir, token)
             if quality in ("mp3", "m4a"):
                 res = ("", "")
             if is_web_page(file):
@@ -279,11 +311,9 @@ def run_attempts(job, found, url, quality, outdir, browser, conflict, token, ext
             file = final_name(file, token, *res, conflict)
             send({"type": "done", "job": job, "file": file, "folder": outdir})
             return
-        if code in (-signal.SIGTERM, -signal.SIGINT):
-            send({"type": "cancelled", "job": job})
-            return
-        if cookies or not NEEDS_COOKIES.search(last_error):
+        if cookies or closing.is_set() or not NEEDS_COOKIES.search(last_error):
             break
+    remove_pieces(outdir, token)
     send({"type": "error", "job": job, "error": last_error or f"yt-dlp exited with code {code}"})
 
 
@@ -372,7 +402,14 @@ def main():
             send({"type": "reply", "req": msg.get("req"), **reply})
         elif cmd == "delete":
             send({"type": "reply", "req": msg.get("req"), **delete_file(str(msg.get("path", "")))})
-    # Browser closed the connection: let running downloads finish, then exit.
+    # Browser closed the connection (browser closed, unigrb reloaded or updated): nobody
+    # can see or cancel these jobs anymore, so stop them instead of letting them run on.
+    closing.set()
+    for p in list(jobs.values()):
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
     for t in threads:
         t.join()
 
