@@ -242,6 +242,40 @@ function addItems(tabId, items, meta = {}) {
   }
 }
 
+// Many sites only hand out their files to requests from their own pages (the page as
+// Referer). unigrb's own requests for a file (the check below, the download, the popup
+// thumbnail, the zip page) get that page through a session rule for exactly that
+// address. The site's own player already sends that page, so nothing changes for it.
+const REF_RULE_BASE = 2000000; // stream pages use 100000..1099999
+const REF_RULES_MAX = 300;
+const refRules = new Map(); // url -> rule id
+let refNext = 0;
+let refQueue = Promise.resolve();
+
+function refererFor(it) {
+  const r = it.referer || it.pageUrl || '';
+  return /^https?:\/\//i.test(r) ? r : '';
+}
+
+function allowReferer(it) {
+  const referer = refererFor(it);
+  const url = it.url;
+  if (!referer || !/^https?:\/\//i.test(url) || /[*^|]/.test(url) || url.length > 2000 || refRules.has(url)) return refQueue;
+  const id = REF_RULE_BASE + (refNext++ % REF_RULES_MAX);
+  for (const [u, rid] of refRules) if (rid === id) refRules.delete(u); // reuse the oldest slot
+  refRules.set(url, id);
+  refQueue = refQueue.then(() => chrome.declarativeNetRequest.updateSessionRules({
+    removeRuleIds: [id],
+    addRules: [{
+      id,
+      priority: 1,
+      action: { type: 'modifyHeaders', requestHeaders: [{ header: 'referer', operation: 'set', value: referer }] },
+      condition: { urlFilter: '|' + url + '|', resourceTypes: ['xmlhttprequest', 'media', 'other', 'image'] },
+    }],
+  })).catch((e) => console.warn('unigrb: referer rule', e));
+  return refQueue;
+}
+
 // Some addresses only work inside the site's player: requested like a download (no
 // page as referrer), the server sends a web page instead of the video. New video
 // entries are checked by their first bytes; those get webPage: true, and the popup
@@ -271,7 +305,8 @@ function pumpPageChecks() {
     const it = state.get(tabId) && state.get(tabId).items[key];
     if (!it) continue;
     pageChecking++;
-    servesWebPage(it.url)
+    allowReferer(it)
+      .then(() => servesWebPage(it.url))
       .then((page) => {
         const cur = state.get(tabId) && state.get(tabId).items[key];
         if (page && cur && !cur.webPage) {
@@ -292,8 +327,7 @@ async function servesWebPage(url) {
   const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
     const r = await fetch(url, {
-      headers: { Range: 'bytes=0-1023' }, credentials: 'include', cache: 'no-store',
-      referrerPolicy: 'no-referrer', signal: ctrl.signal,
+      credentials: 'include', cache: 'no-store', signal: ctrl.signal,
     });
     const ct = (r.headers.get('content-type') || '').toLowerCase();
     if (/text\/html|application\/xhtml/.test(ct)) return true;
@@ -602,6 +636,7 @@ async function download(item, opts = {}) {
   const src = await tabInfo(opts.tabId);
   const priv = !!(src && src.incognito);
   if (priv && BROWSER === 'firefox') extra.incognito = true; // keeps it out of Firefox's download list
+  await allowReferer(item);
   let id;
   try {
     id = await chrome.downloads.download({ url: item.url, filename, conflictAction, ...extra });
@@ -1236,6 +1271,7 @@ async function handle(msg, sender) {
       for (const key of msg.keys || []) {
         const item = s && s.items[key];
         if (!item || (item.kind !== 'video' && item.kind !== 'image') || item.drm) continue;
+        await allowReferer(item);
         list.push({ url: item.url, path: baseNameFor(item) + '.' + extFor(item), source: item.source, user: item.user });
       }
       if (!list.length) throw new Error('err.not_found');

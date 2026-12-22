@@ -447,7 +447,7 @@
 
   function considerSrc(src, poster, v) {
     if (!src || src.startsWith('blob:') || src.startsWith('data:')) return;
-    emit({ source: 'page', kind: kindOf(src), url: src, thumb: poster || undefined, preview: v && isPreview(v, src) ? true : undefined });
+    emit({ source: 'page', kind: kindOf(src), url: src, thumb: poster || undefined, referer: location.href, preview: v && isPreview(v, src) ? true : undefined });
   }
 
   // Hover previews on video sites: small, looping, muted, no controls.
