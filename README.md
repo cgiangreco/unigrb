@@ -105,6 +105,8 @@ Streams in embedded players often only load when the request comes from the play
 
 With the yt-dlp helper installed, streams go to yt-dlp: no extra tab, progress in the popup, one `.mp4` in `Downloads/Streams/` even when sound and picture come separately. Without the helper, HLS streams open a downloader tab that fetches all segments (6 at a time), decrypts AES-128 if needed, and saves one `.ts` file (or `.mp4` for fMP4 streams). If the stream keeps audio separate, it saves a second audio file and shows the `ffmpeg` command to merge them.
 
+Some sites only give a file when the request comes from their own page, or answer a plain download with their web page. unigrb checks each new video entry the way a download would ask for it: entries that only give a web page move to a folded group at the bottom of the list. Files that need the page as referrer go through yt-dlp when the helper is installed (`Downloads/yt-dlp/`), otherwise through a small download tab that fetches the file itself. Live streams (no end) are left out.
+
 ## history and settings
 
 - **Several files at once** (download all or picked items): unigrb asks whether to save them **one by one** or as **one zip**. The zip keeps the same folders as normal downloads (`Instagram/username/…`). Tick "remember my decision" or set it in settings. If your browser asks where to save each file, one by one shows those dialogs one after another (the zip needs only one). YouTube items never go through the browser's downloads: yt-dlp saves them directly, so they're never zipped and never get a dialog.
@@ -114,6 +116,7 @@ With the yt-dlp helper installed, streams go to yt-dlp: no extra tab, progress i
 - The ⚙ button in the popup opens **settings**:
   - **language**: automatic (your browser's language) or any of the 14 languages
   - **when downloading again**: ask every time, replace the old file, or keep both
+  - **experimental: moving thumbnails from the site's preview clips** (off by default): short silent clips such as hover previews play as the thumbnail of the matching video
   - **when downloading several files**: ask every time, one zip file, or one by one
   - **yt-dlp helper**: whether the helper is installed and which yt-dlp version it uses
   - **download history**: everything you downloaded with unigrb, newest first. Open a file or its folder, remove single entries with ×, or clear the whole history (click twice). Removing entries never deletes your files.

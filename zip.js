@@ -119,10 +119,10 @@ function uniquePaths(files) {
   });
 }
 
-function save(blob, filename) {
+function save(blob, filename, conflictAction = 'uniquify') {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
-    chrome.downloads.download({ url, filename, conflictAction: 'uniquify' }).then((id) => {
+    chrome.downloads.download({ url, filename, conflictAction }).then((id) => {
       const onChanged = (d) => {
         if (d.id !== id || !d.state) return;
         if (d.state.current === 'complete' || d.state.current === 'interrupted') {
@@ -203,6 +203,51 @@ async function run(job) {
   }
 }
 
+// ---------- one file (single: true) ----------
+// For files the site only gives with its page as referrer: the background set a header
+// rule for this address, which applies to this page's requests (not to downloads).
+
+async function runSingle(job) {
+  busy = true;
+  const f = job.files[0];
+  try {
+    const r = await fetch(f.url, { signal: ctrl.signal, credentials: 'include', headers: { Accept: 'video/*,audio/*,*/*;q=0.8' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (/text\/html/i.test(r.headers.get('content-type') || '')) throw new Error(t('err.not_video'));
+    const total = Number(r.headers.get('content-length')) || 0;
+    const reader = r.body.getReader();
+    const parts = [];
+    let bytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      bytes += value.length;
+      if (total) $('#bar').style.width = Math.min(95, (bytes / total) * 95) + '%';
+      setStatus(t('zp.single_progress', { size: mb(bytes), total: total ? mb(total) : '?' }));
+    }
+    const blob = new Blob(parts, { type: r.headers.get('content-type') || 'video/mp4' });
+    parts.length = 0;
+    const downloadId = await save(blob, f.path, 'uniquify');
+    const [d] = await chrome.downloads.search({ id: downloadId });
+    await chrome.runtime.sendMessage({
+      type: 'histAdd',
+      entry: { ...job.meta, downloadId, file: d ? d.filename : '', rel: f.path, status: 'complete', private: job.private || undefined },
+    }).catch(() => {});
+    $('#bar').style.width = '100%';
+    document.title = `${t('h.tab_done')} – unigrb`;
+    setStatus(t('zp.single_done', { file: f.path, size: mb(bytes) }), 'ok');
+  } catch (e) {
+    if (ctrl.signal.aborted) setStatus(t('h.cancelled'));
+    else setStatus(t('h.failed', { err: (e && e.message) || e }), 'err');
+    document.title = `${t('h.tab_failed')} – unigrb`;
+  } finally {
+    busy = false;
+    $('#cancel').textContent = t('h.close');
+    chrome.storage.session.remove('zip:' + jobId).catch(() => {});
+  }
+}
+
 async function main() {
   await I18N.init();
   $('#cancel').addEventListener('click', () => {
@@ -219,8 +264,13 @@ async function main() {
     return;
   }
   $('#name').textContent = job.name;
-  $('#src').textContent = t('zp.files', { n: job.files.length });
   document.title = `${job.name} – unigrb`;
+  if (job.single) {
+    $('#src').textContent = t('zp.single');
+    runSingle(job);
+    return;
+  }
+  $('#src').textContent = t('zp.files', { n: job.files.length });
   run(job);
 }
 

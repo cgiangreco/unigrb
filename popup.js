@@ -174,7 +174,7 @@ function actionsFor(i) {
   const isYt = i.kind === 'ytdlp';
 
   // yt-dlp job in progress (YouTube, or a stream handed to yt-dlp): progress + cancel.
-  if ((isYt || i.kind === 'hls') && j && j.status === 'running') {
+  if ((isYt || i.kind === 'hls' || i.needsReferer) && j && j.status === 'running') {
     const pct = typeof j.percent === 'number' ? Math.floor(j.percent) + '%' : '';
     const text = j.stage === 'processing' ? t('act.merging') : j.stage === 'downloading' ? pct
       : j.stage === 'queued' ? t('act.queued') : t('act.starting');

@@ -280,6 +280,19 @@ function allowReferer(it) {
   return refQueue;
 }
 
+// One file through the zip page, unzipped, with the page as referrer.
+async function openFilePage(item, opts = {}) {
+  await allowReferer(item);
+  const t = await tabInfo(opts.tabId);
+  const path = baseNameFor(item) + '.' + extFor(item);
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  await chrome.storage.session.set({
+    ['zip:' + id]: { single: true, files: [{ url: item.url, path, source: item.source }], name: path, meta: histMeta(item), private: !!(t && t.incognito) },
+  });
+  await openPage('zip.html', id, opts.tabId);
+  return { opened: true };
+}
+
 // Streams and files without a thumbnail: with the helper, ffmpeg takes one frame.
 // A few seconds' wait first, so a snapshot from the playing player can come first.
 const grabCache = new Map(); // url key -> frame (kept across page reloads, newest 200)
@@ -676,6 +689,13 @@ async function download(item, opts = {}) {
   const replaces = opts.conflict === 'replace' && opts.replaces ? opts.replaces : undefined;
   if (item.kind === 'dash') throw new Error('err.dash');
   if (item.drm) throw new Error('err.drm');
+  // Files the site only gives with its page as referrer: a browser download can't send
+  // one (and the browser's header rules don't reach downloads). yt-dlp sends it; without
+  // the helper the file page fetches the file itself (the rules apply there).
+  if (item.kind === 'video' && item.needsReferer) {
+    if (await helperAvailable()) return startYtdlp(item, 'best', opts.tabId, { ...opts, title: baseNameFor(item).split('/').pop() });
+    return openFilePage(item, opts);
+  }
   if (item.kind === 'hls' && (await helperAvailable())) {
     // With the helper, yt-dlp downloads streams: no extra tab, progress in the popup,
     // and one .mp4 even when sound and picture come separately.
@@ -1108,7 +1128,7 @@ async function startYtdlp(item, quality, tabId, opts = {}) {
     nativePort().postMessage({
       cmd: 'download', job: id, url: item.url, quality, folder, browser: BROWSER, conflict,
       // A stream found on a page: yt-dlp needs the frame's address, and a readable name.
-      referer: item.referer || (item.kind === 'hls' ? item.pageUrl : undefined),
+      referer: item.referer || (item.kind === 'hls' || item.needsReferer ? item.pageUrl : undefined),
       title: opts.title || (item.source === 'yt-dlp' && /#ytdlp/.test(item.key) ? item.title : undefined),
     });
   } catch (e) {
@@ -1151,7 +1171,7 @@ function sortedItems(s) {
     || (a.seenPos ?? 0) - (b.seenPos ?? 0)
     || (b.seq || b.detectedAt || 0) - (a.seq || a.detectedAt || 0));
   for (const i of items) delete i.vp;
-  linkPreviews(items);
+  linkPreviews(items, !!s.pageThumb);
   // A page about one video: its own thumbnail for the entries that have none.
   // It comes first: made to be shown anywhere, while players' cover images often
   // only load on the site itself (the popup falls back to it, thumbAlt).
@@ -1183,11 +1203,16 @@ function isClip(i) {
   return !!i.size && (i.size < 1.5e6 || (i.size < 4e6 && /\.webm(?:[?#]|$)/i.test(i.url)));
 }
 
-function shownName(i) {
-  return (i.title || i.pageTitle || i.filename || '').trim().toLowerCase();
-}
+// Setting "moving thumbnails from the site's preview clips" (experimental, off by default).
+let previewsOn = false;
+chrome.storage.local.get('previews').then((r) => (previewsOn = !!r.previews)).catch(() => {});
+chrome.storage.onChanged.addListener((ch, area) => {
+  if (area === 'local' && ch.previews) previewsOn = !!ch.previews.newValue;
+});
 
-function linkPreviews(items) {
+// videoPage: the page said it is about one video (see pageThumb in extractor.js).
+function linkPreviews(items, videoPage) {
+  if (!previewsOn) return;
   const clips = items.filter(isClip);
   if (!clips.length) return;
   const byStem = new Map();
@@ -1197,12 +1222,13 @@ function linkPreviews(items) {
     const st = nameStem(c.url);
     if (st && !byStem.has(st)) byStem.set(st, c.url);
   }
-  // With a single clip on the page, the same shown name is enough (a video page);
-  // with many (a list page), only file names are matched.
-  const only = clips.length === 1 ? clips[0] : null;
+  // A single clip on a page about one video belongs to that video (names differ: page
+  // data gives the real title, network entries the tab title). With several clips (a
+  // list page), only file names are matched.
+  const only = videoPage && clips.length === 1 ? clips[0] : null;
   for (const i of items) {
     if (i.preview || i.webPage || !(i.kind === 'video' || i.kind === 'hls')) continue;
-    const p = byStem.get(nameStem(i.url)) || (only && shownName(i) && shownName(i) === shownName(only) ? only.url : null);
+    const p = byStem.get(nameStem(i.url)) || (only ? only.url : null);
     if (p) i.thumbVideo = p;
   }
   items.sort((a, b) => (a.preview ? 1 : 0) - (b.preview ? 1 : 0)); // stable: keeps the order otherwise

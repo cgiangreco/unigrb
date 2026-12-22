@@ -67,3 +67,6 @@ body {
 .foot { color: var(--muted); font-size: 12px; text-align: center; margin-top: 20px; }
 .foot a { color: var(--accent); text-decoration: none; }
 .foot a:hover { text-decoration: underline; }
+
+.check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; }
+.check input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }

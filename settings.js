@@ -135,6 +135,9 @@ async function main() {
     load();
   });
 
+  const { previews = false } = await chrome.storage.local.get('previews');
+  $('#previews').checked = previews;
+  $('#previews').addEventListener('change', () => chrome.storage.local.set({ previews: $('#previews').checked }));
   const { multi = 'ask' } = await chrome.storage.local.get('multi');
   $('#multi').value = multi;
   $('#multi').addEventListener('change', () => chrome.storage.local.set({ multi: $('#multi').value }));
@@ -146,6 +149,7 @@ async function main() {
     if (changes.history) load();
     if (changes.redownload) $('#redownload').value = changes.redownload.newValue || 'ask';
     if (changes.multi) $('#multi').value = changes.multi.newValue || 'ask';
+    if (changes.previews) $('#previews').checked = !!changes.previews.newValue;
   });
   setupClear();
   checkHelper();
