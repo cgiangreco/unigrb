@@ -31,6 +31,7 @@ function init() {
     for (const [k, v] of Object.entries(all)) {
       if (k.startsWith('tab:') && !state.has(Number(k.slice(4)))) state.set(Number(k.slice(4)), v);
     }
+    if (!webPageKeys) webPageKeys = new Set(all.webPageKeys || []);
   }).catch(() => {});
   return ready;
 }
@@ -317,10 +318,23 @@ async function grabFrame(tabId, key) {
 // tucks them away at the bottom. Not for big sites whose video servers always answer.
 const NO_PAGE_CHECK = /(^|\.)(cdninstagram\.com|instagram\.com|fbcdn\.net|facebook\.com|twimg\.com|x\.com|googlevideo\.com|youtube\.com|ytimg\.com|tiktokcdn\.com|tiktokcdn-us\.com|threads\.(net|com))$/i;
 const pageCheckQueue = [];
+// Addresses that gave a web page, remembered for the browser session (page reloads).
+let webPageKeys = null;
+async function knownWebPages() {
+  if (!webPageKeys) webPageKeys = new Set((await chrome.storage.session.get('webPageKeys')).webPageKeys || []);
+  return webPageKeys;
+}
+async function rememberWebPage(key) {
+  const set = await knownWebPages();
+  if (set.has(key)) return;
+  set.add(key);
+  await chrome.storage.session.set({ webPageKeys: [...set].slice(-500) });
+}
 const pageChecked = new Set(); // url keys already checked or queued
 let pageChecking = 0;
 
 function queueWebPageCheck(tabId, it) {
+  if (webPageKeys && webPageKeys.has(it.key)) it.webPage = true;
   if (it.kind !== 'video' || pageChecked.has(it.key) || !/^https?:/i.test(it.url)) return;
   let host = '';
   try {
@@ -353,7 +367,10 @@ function pumpPageChecks() {
       const cur = state.get(tabId) && state.get(tabId).items[key];
       if (!cur) return;
       if (needsReferer) cur.needsReferer = true;
-      if (page) cur.webPage = true;
+      if (page) {
+        cur.webPage = true;
+        rememberWebPage(key);
+      }
       if (page || needsReferer) {
         save(tabId);
         updateBadge(tabId);
@@ -682,12 +699,24 @@ async function download(item, opts = {}) {
   const priv = !!(src && src.incognito);
   if (priv && BROWSER === 'firefox') extra.incognito = true; // keeps it out of Firefox's download list
   if (item.needsReferer) await allowReferer(item);
+  // A browser download asks for a web page (like opening the address); some sites
+  // answer that with their page and only give the file to players. Ask for the file.
+  extra.headers = [{ name: 'Accept', value: item.kind === 'image' ? 'image/*,*/*;q=0.8' : 'video/*,audio/*,*/*;q=0.8' }];
+  const start = async (o) => {
+    try {
+      return await chrome.downloads.download(o);
+    } catch (e) {
+      if (!o.headers || /filename/i.test(String(e && e.message))) throw e;
+      const { headers, ...rest } = o; // header refused: plain download
+      return chrome.downloads.download(rest);
+    }
+  };
   let id;
   try {
-    id = await chrome.downloads.download({ url: item.url, filename, conflictAction, ...extra });
+    id = await start({ url: item.url, filename, conflictAction, ...extra });
   } catch (e) {
     if (!/filename/i.test(String(e && e.message))) throw e;
-    id = await chrome.downloads.download({ url: item.url, conflictAction, ...extra });
+    id = await start({ url: item.url, conflictAction, ...extra });
   }
   await histAdd({ ...histMeta(item), method: 'browser', downloadId: id, file: filename, rel: filename, status: 'running', replaces, private: priv || undefined });
   return { id };
@@ -868,8 +897,9 @@ async function checkNotVideo(id) {
   if (!d || !/^text\/html/i.test(d.mime || '')) return false;
   chrome.downloads.removeFile(id).catch(() => {});
   await histUpdate((e) => e.downloadId === id, { status: 'error', error: 'err.not_video' });
-  // Tuck the entry away like the ones the check found.
+  // Tuck the entry away like the ones the check found, also after page reloads.
   const key = keyOf(d.url || '');
+  rememberWebPage(key);
   for (const [tabId, st] of state) {
     const it = st.items[key];
     if (it && !it.webPage) {
@@ -1122,8 +1152,14 @@ function sortedItems(s) {
   for (const i of items) delete i.vp;
   linkPreviews(items);
   // A page about one video: its own thumbnail for the entries that have none.
+  // It comes first: made to be shown anywhere, while players' cover images often
+  // only load on the site itself (the popup falls back to it, thumbAlt).
   if (s.pageThumb) {
-    for (const i of items) if (!i.thumb && !i.thumbVideo && !i.preview && (i.kind === 'hls' || i.kind === 'video')) i.thumb = s.pageThumb;
+    for (const i of items) {
+      if (i.thumbVideo || i.preview || i.webPage || !(i.kind === 'hls' || i.kind === 'video')) continue;
+      if (i.thumb && i.thumb !== s.pageThumb) i.thumbAlt = i.thumb;
+      i.thumb = s.pageThumb;
+    }
   }
   return items;
 }

@@ -368,7 +368,7 @@ function render() {
 // Reusing each thumbnail keeps images from reloading and blinking.
 const thumbs = new Map(); // item key -> { src, node }
 function thumbOf(i) {
-  const src = (i.thumb || '') + '|' + (i.thumbVideo || '') + '|' + i.kind;
+  const src = (i.thumb || '') + '|' + (i.thumbAlt || '') + '|' + (i.thumbVideo || '') + '|' + i.kind;
   const have = thumbs.get(i.key);
   if (have && have.src === src) return have.node;
   const node = thumbFor(i);

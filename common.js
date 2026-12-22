@@ -81,8 +81,10 @@ function kindLabel(i) {
 function thumbFor(i, cls = 'thumb') {
   const box = el('div', { class: cls });
   if (i.thumb) {
-    const img = el('img', { src: i.thumb, alt: '', referrerPolicy: 'no-referrer', loading: 'lazy', decoding: 'async' });
-    img.addEventListener('error', () => box.replaceChildren(kindLabel(i)));
+    // Fallbacks: thumbAlt (e.g. the player's cover when the page's thumbnail fails), then the label.
+    const srcs = [i.thumb, i.thumbAlt].filter(Boolean);
+    const img = el('img', { src: srcs.shift(), alt: '', referrerPolicy: 'no-referrer', loading: 'lazy', decoding: 'async' });
+    img.addEventListener('error', () => (srcs.length ? (img.src = srcs.shift()) : box.replaceChildren(kindLabel(i))));
     box.append(img);
   } else if (i.thumbVideo) {
     // A site's hover preview: plays like a GIF, always muted.
