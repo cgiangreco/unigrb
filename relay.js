@@ -19,3 +19,8 @@ window.addEventListener('message', (e) => {
     // Extension was reloaded; this page's script is orphaned until the page reloads.
   }
 });
+
+// The service worker asks for a re-report (see extractor.js).
+chrome.runtime.onMessage.addListener((m) => {
+  if (m && m.type === 'unigrb-rescan') window.postMessage({ __unigrb__: true, rescan: true }, '*');
+});
