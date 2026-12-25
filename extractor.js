@@ -505,8 +505,81 @@
     window.postMessage({ [MSG]: true, pageThumb: url }, '*');
   }
 
+  // ---------- pictures (all sites but Instagram/Threads, which report them from page data) ----------
+  // Only images the page has already loaded and that are big (both sides ≥ 200 px):
+  // icons, avatars and the small thumbnails of video grids stay out. Reads sizes only,
+  // never loads anything itself.
+
+  const IMG_EXT = /\.(jpe?g|png|webp|gif|avif)(?:[?#]|$)/i;
+  const MIN_SIDE = 200;
+  const MAX_IMGS = 3000; // looked at per scan
+  const imgSeen = new WeakMap(); // <img> -> { src it showed when looked at, key it was reported as }
+
+  // X: the same picture in its original size (pbs.twimg.com/media/…?name=orig).
+  function fullSize(url) {
+    try {
+      const u = new URL(url);
+      if (u.hostname === 'pbs.twimg.com' && u.pathname.startsWith('/media/')) {
+        u.searchParams.set('name', 'orig');
+        return u.href;
+      }
+    } catch {
+      /* ignore */
+    }
+    return url;
+  }
+
+  // The largest candidate in srcset ("a.jpg 640w, b.jpg 1280w" / "… 2x").
+  function largestSrcset(img) {
+    let best = null;
+    let bestN = 0;
+    for (const part of (img.getAttribute('srcset') || '').split(/,\s+/)) {
+      const [u, d] = part.trim().split(/\s+/);
+      const n = parseFloat(d) || 1;
+      if (u && n > bestN) {
+        best = u;
+        bestN = n;
+      }
+    }
+    return best ? abs(best) : null;
+  }
+
+  function scanImages() {
+    if (META_SITE || SITE === 'youtube') return;
+    const imgs = document.images;
+    for (let n = 0; n < imgs.length && n < MAX_IMGS; n++) {
+      const img = imgs[n];
+      const seen = imgSeen.get(img);
+      if (seen && seen.src === img.currentSrc) continue;
+      if (!img.complete || img.naturalWidth < MIN_SIDE || img.naturalHeight < MIN_SIDE) continue;
+      const shown = abs(img.currentSrc || img.src);
+      if (!shown || /\.svg(?:[?#]|$)/i.test(shown)) continue;
+      imgSeen.set(img, { src: img.currentSrc, key: '' });
+      // A picture linked to its full-size file (galleries): that file instead.
+      const a = img.closest('a[href]');
+      const linked = a && IMG_EXT.test(a.getAttribute('href') || '') ? abs(a.href) : null;
+      const big = linked || largestSrcset(img) || shown;
+      const url = fullSize(big);
+      const exact = url === shown;
+      const alt = (img.getAttribute('alt') || '').trim();
+      emit({
+        source: SITE === 'twitter' ? 'twitter' : SITE === 'facebook' ? 'facebook' : 'page',
+        kind: 'image', url, thumb: shown, referer: location.href,
+        width: exact ? img.naturalWidth : undefined,
+        height: exact ? img.naturalHeight : undefined,
+        caption: alt ? alt.slice(0, 200) : undefined,
+      });
+      imgSeen.set(img, { src: img.currentSrc, key: keyOf(url) });
+    }
+  }
+
   function scanDom() {
     if (!document.documentElement) return;
+    try {
+      scanImages();
+    } catch {
+      /* ignore */
+    }
     pageThumb();
     for (const s of document.querySelectorAll('script[type="application/json"],script[type="application/ld+json"]')) {
       if (doneScripts.has(s)) continue;
@@ -542,6 +615,10 @@
   window.addEventListener('load', scheduleScan);
   document.addEventListener('play', scheduleScan, true);
   document.addEventListener('loadedmetadata', scheduleScan, true);
+  // Pictures that load later (lazy loading, infinite scroll).
+  document.addEventListener('load', (e) => {
+    if (e.target && e.target.tagName === 'IMG') scheduleScan();
+  }, true);
   const startObserver = () => {
     if (!document.documentElement) return false;
     new MutationObserver(scheduleScan).observe(document.documentElement, { childList: true, subtree: true });
@@ -632,6 +709,11 @@
       for (const v of document.querySelectorAll('video')) {
         const src = abs(v.currentSrc || v.getAttribute('src') || '');
         if (src && isVisible(v)) add('key:' + keyOf(src));
+      }
+      const imgs = document.images;
+      for (let n = 0; n < imgs.length && n < MAX_IMGS; n++) {
+        const seen = imgSeen.get(imgs[n]);
+        if (seen && seen.key && isVisible(imgs[n])) add('key:' + seen.key);
       }
     }
     return out;

@@ -2,6 +2,8 @@
 
 <h1 align="center">unigrb</h1>
 
+<p align="center"><i>video &amp; picture grabber</i></p>
+
 <p align="center"><b>one extension for every video and picture. instagram included. fully open source.</b></p>
 
 <p align="center">chrome · brave · edge · vivaldi · opera · firefox</p>
@@ -25,7 +27,7 @@
 
 ## what it does
 
-unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It finds the videos and pictures on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites with `yt-dlp` installed on your computer. It also has a preview tab, puts what's on your screen right now at the top of the list, and names Instagram downloads by account, date and post.
+unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It finds the videos and pictures on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites with `yt-dlp` installed on your computer. It also has a preview tab, puts what's on your screen right now at the top of the list, and names Instagram downloads by account, date and post. On other sites the Photos tab lists the page's large pictures (no icons or avatars), in full size where the site has it: X originals, gallery links to the big file, the largest `srcset` size.
 
 ## install (brave / chrome / edge / vivaldi)
 
@@ -44,7 +46,7 @@ Chromium browsers don't update unpacked extensions automatically. To update, unz
 > [!IMPORTANT]
 > **YouTube downloads need `yt-dlp`** installed on your computer. Everything else works without it. See [youtube / yt-dlp](#youtube--yt-dlp).
 
-1. Download `unigrb-<version>.xpi` from the [latest release](https://github.com/cgiangreco/unigrb/releases/latest).
+1. Download `unigrb-<version>-firefox.xpi` from the [latest release](https://github.com/cgiangreco/unigrb/releases/latest).
 2. Open it in Firefox (or drag it onto a Firefox window) and confirm.
 3. If the popup asks for access to all websites, click **allow**.
 

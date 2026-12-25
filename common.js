@@ -56,7 +56,7 @@ function describe(i) {
     title = i.title || i.pageTitle || i.url;
     sub = [i.user, hostOf(i.url)].filter(Boolean).join(' · ');
   } else {
-    title = i.title || i.pageTitle || i.filename;
+    title = i.title || (i.kind === 'image' && i.caption) || i.pageTitle || i.filename;
     sub = hostOf(i.url);
   }
   const meta = [];

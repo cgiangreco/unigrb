@@ -693,6 +693,16 @@ function extFor(item) {
     ? ['jpg', 'jpeg', 'png', 'webp', 'heic', 'gif', 'avif']
     : ['mp4', 'm4v', 'webm', 'mov', 'mkv', 'flv', 'avi', 'ogv'];
   if (ok.includes(ext)) return ext;
+  if (item.kind === 'image') {
+    // pbs.twimg.com/media/…?format=png
+    let f = '';
+    try {
+      f = (new URL(item.url).searchParams.get('format') || '').toLowerCase();
+    } catch {
+      /* ignore */
+    }
+    if (ok.includes(f)) return f === 'jpeg' ? 'jpg' : f;
+  }
   if (item.mime === 'video/webm') return 'webm';
   return item.kind === 'image' ? 'jpg' : 'mp4';
 }
@@ -717,6 +727,9 @@ function baseNameFor(item) {
     const name = [date, item.code, idx].filter(Boolean).join('_') || lastSeg(item.url);
     return dir + clean(name) + resTag(item);
   }
+  // Pictures from a page: their own file name (all pictures of one page would
+  // otherwise share its title).
+  if (item.kind === 'image') return clean(item.title || lastSeg(item.url) || item.pageTitle || 'picture');
   return clean(item.title || item.pageTitle || lastSeg(item.url)) + resTag(item);
 }
 
