@@ -5,6 +5,10 @@
         {
           "version": "1.6.8",
           "update_link": "https://github.com/cgiangreco/unigrb/releases/download/1.6.8/unigrb-1.6.8-firefox.xpi"
+        },
+        {
+          "version": "1.7.2",
+          "update_link": "https://github.com/cgiangreco/unigrb/releases/download/1.7.2/unigrb-1.7.2-firefox.xpi"
         }
       ]
     }

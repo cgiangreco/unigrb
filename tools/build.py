@@ -16,7 +16,7 @@ Usage:
   python3 tools/build.py            build the zips
   python3 tools/build.py --release  add the current version to updates.json; run it
                                     only after the GitHub release with the signed
-                                    unigrb-<version>.xpi is published, then commit
+                                    unigrb-<version>-firefox.xpi is published, then commit
 """
 
 import json
