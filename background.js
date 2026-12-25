@@ -1,6 +1,10 @@
 // Service worker: keeps the per-tab list of found media, sniffs media responses
 // on the network, and starts downloads.
 
+// Translations for the toolbar tooltip. Firefox loads i18n.js as a background script
+// before this one (see tools/build.py).
+if (typeof I18N === 'undefined' && typeof importScripts === 'function') importScripts('i18n.js');
+
 const EXT_ORIGIN = chrome.runtime.getURL('');
 const KINDS = new Set(['video', 'image', 'hls', 'dash', 'ytdlp']);
 const VIDEO_EXTS = new Set(['mp4', 'm4v', 'webm', 'mov', 'mkv', 'flv', 'avi', 'ogv']);
@@ -78,11 +82,31 @@ function clearTab(tabId) {
   updateBadge(tabId);
 }
 
+// Badge: "videos·pictures" ("3·5"), only the videos when there are no pictures ("3").
+// A badge is one short text, so when both don't fit ("123·45") it shows the videos and
+// the tooltip still has both.
 function updateBadge(tabId) {
   const s = state.get(tabId);
-  const n = s ? Object.values(s.items).filter((i) => i.kind !== 'image' && !i.webPage).length : 0;
-  chrome.action.setBadgeText({ tabId, text: n ? (n > 999 ? '999+' : String(n)) : '' }).catch(() => {});
+  let v = 0;
+  let p = 0;
+  if (s) for (const i of Object.values(s.items)) if (!i.webPage) i.kind === 'image' ? p++ : v++;
+  const vs = v > 999 ? '999+' : String(v);
+  let text = p ? `${v}·${p}` : v ? vs : '';
+  if (text.length > 5) text = vs;
+  chrome.action.setBadgeText({ tabId, text }).catch(() => {});
+  const title = v || p ? `unigrb · ${t('popup.videos')}: ${v} · ${t('popup.photos')}: ${p}` : 'unigrb';
+  chrome.action.setTitle({ tabId, title }).catch(() => {});
 }
+
+// Tooltip language: the setting, and again when it changes.
+I18N.init().then(() => {
+  for (const id of state.keys()) updateBadge(id);
+}).catch(() => {});
+chrome.storage.onChanged.addListener((ch, area) => {
+  if (area === 'local' && ch.lang) I18N.init().then(() => {
+    for (const id of state.keys()) updateBadge(id);
+  }).catch(() => {});
+});
 
 chrome.action.setBadgeBackgroundColor({ color: '#7c3aed' }).catch(() => {});
 

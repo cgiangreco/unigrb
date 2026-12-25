@@ -53,7 +53,8 @@ def firefox_manifest(m):
     m = json.loads(json.dumps(m))
     m.pop("key", None)
     m.pop("minimum_chrome_version", None)
-    m["background"] = {"scripts": [m["background"]["service_worker"]]}
+    # i18n.js first: the service worker loads it with importScripts, an event page can't.
+    m["background"] = {"scripts": ["i18n.js", m["background"]["service_worker"]]}
     m["browser_specific_settings"] = {
         "gecko": {
             "id": GECKO_ID,
