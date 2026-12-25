@@ -82,17 +82,30 @@ function clearTab(tabId) {
   updateBadge(tabId);
 }
 
-// Badge: "videos·pictures" ("3·5"), only the videos when there are no pictures ("3").
-// A badge is one short text, so when both don't fit ("123·45") it shows the videos and
-// the tooltip still has both.
+// Badge, setting "number on the icon" (badge): both (default), videos, photos.
+// both: "videos · pictures" ("3 · 5"), only the videos when there are no pictures ("3").
+// A badge is one short text in one color, so when both don't fit (more than 4 digits,
+// "123 · 45") it shows the videos and the tooltip still has both.
+let badgeMode = 'both';
+chrome.storage.local.get('badge').then((r) => {
+  badgeMode = r.badge || 'both';
+  for (const id of state.keys()) updateBadge(id);
+}).catch(() => {});
+
 function updateBadge(tabId) {
   const s = state.get(tabId);
   let v = 0;
   let p = 0;
   if (s) for (const i of Object.values(s.items)) if (!i.webPage) i.kind === 'image' ? p++ : v++;
-  const vs = v > 999 ? '999+' : String(v);
-  let text = p ? `${v}·${p}` : v ? vs : '';
-  if (text.length > 5) text = vs;
+  const short = (n) => (n > 999 ? '999+' : n ? String(n) : '');
+  let text;
+  if (badgeMode === 'videos') text = short(v);
+  else if (badgeMode === 'photos') text = short(p);
+  else {
+    // Thin spaces around the dot keep the numbers apart without taking a full space.
+    text = p ? `${v}\u2009·\u2009${p}` : short(v);
+    if (p && String(v).length + String(p).length > 4) text = short(v);
+  }
   chrome.action.setBadgeText({ tabId, text }).catch(() => {});
   const title = v || p ? `unigrb · ${t('popup.videos')}: ${v} · ${t('popup.photos')}: ${p}` : 'unigrb';
   chrome.action.setTitle({ tabId, title }).catch(() => {});
@@ -103,6 +116,10 @@ I18N.init().then(() => {
   for (const id of state.keys()) updateBadge(id);
 }).catch(() => {});
 chrome.storage.onChanged.addListener((ch, area) => {
+  if (area === 'local' && ch.badge) {
+    badgeMode = ch.badge.newValue || 'both';
+    for (const id of state.keys()) updateBadge(id);
+  }
   if (area === 'local' && ch.lang) I18N.init().then(() => {
     for (const id of state.keys()) updateBadge(id);
   }).catch(() => {});
