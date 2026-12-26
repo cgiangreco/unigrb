@@ -1197,6 +1197,8 @@ function onNative(m) {
   if (m.type === 'progress') {
     j.stage = m.stage || j.stage;
     if (typeof m.percent === 'number') j.percent = m.percent;
+    // A part "to the end": no percentage, how much is done instead (seconds of video).
+    j.done = typeof m.done === 'number' ? m.done : undefined;
     j.speed = m.speed || '';
     j.eta = m.eta || '';
   } else if (m.type === 'done') {

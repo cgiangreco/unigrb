@@ -186,7 +186,8 @@ function actionsFor(i) {
 
   // yt-dlp job in progress (YouTube, or a stream handed to yt-dlp): progress + cancel.
   if (j && j.status === 'running') {
-    const pct = typeof j.percent === 'number' ? Math.floor(j.percent) + '%' : '';
+    // A part to the end has no percentage: how far it got (0:42) instead.
+    const pct = j.done != null && !j.percent ? fmtTime(j.done) : typeof j.percent === 'number' ? Math.floor(j.percent) + '%' : '';
     const text = j.stage === 'processing' ? t('act.merging') : j.stage === 'downloading' ? pct
       : j.stage === 'queued' ? t('act.queued') : t('act.starting');
     out.push(
@@ -330,6 +331,11 @@ function partRow(i) {
       p[which] = input.value;
       if (which === 'end') p.endTouched = true;
       input.closest('.part-fields').classList.toggle('bad', sectionOf(i) === false);
+      // The list waits while typing; this row's buttons follow right away ("saved" for
+      // another part turns back into "download").
+      const actions = input.closest('.item') && input.closest('.item').querySelector('.actions');
+      const cur = items.find((x) => x.key === i.key) || i;
+      if (actions) actions.replaceChildren(...actionsFor(cur), copyButton(cur));
     };
     const step = (by) => {
       let v = parseTime(input.value);

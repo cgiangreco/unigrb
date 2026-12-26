@@ -296,7 +296,14 @@ def remove_pieces(outdir, token):
             pass
 
 
+# ffmpeg's own progress line, when yt-dlp lets ffmpeg download (parts of a video):
+# "frame=  950 fps=... size=  3072KiB time=00:00:38.20 bitrate=... speed=3.05x"
+FFMPEG_PROGRESS = re.compile(r"\btime=(\d+):(\d\d):(\d\d(?:\.\d+)?)\b.*?(?:speed=\s*([\d.]+x))?\s*$")
+
+
 def run_attempts(job, found, url, quality, outdir, browser, conflict, token, extra):
+    section = extra.get("section")
+    part_len = (section[1] - section[0]) if section and section[1] is not None else None
     for cookies in (False, True):
         last_error = ""
         file = None
@@ -322,6 +329,18 @@ def run_attempts(job, found, url, quality, outdir, browser, conflict, token, ext
                         percent = None
                     send({"type": "progress", "job": job, "stage": "downloading",
                           "percent": percent, "speed": speed.strip(), "eta": eta.strip()})
+            elif section and ("size=" in line or "frame=" in line) and FFMPEG_PROGRESS.search(line):
+                # A part: yt-dlp's own progress only comes at the end, ffmpeg's all along.
+                m = FFMPEG_PROGRESS.search(line)
+                done = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+                now = time.monotonic()
+                if now - last_sent > 0.4:
+                    last_sent = now
+                    msg = {"type": "progress", "job": job, "stage": "downloading", "done": round(done, 1),
+                           "speed": m.group(4) or "", "eta": ""}
+                    if part_len:
+                        msg["percent"] = min(99.0, done / part_len * 100)
+                    send(msg)
             elif line.startswith("VGFILE "):
                 file = line[7:]
             elif line.startswith("VGRES "):
