@@ -48,6 +48,14 @@
     </section>
 
     <section class="card">
+      <label class="label" for="cuts" data-i18n="s.cuts">cutting parts of a video</label>
+      <select id="cuts" class="field">
+        <option value="fast" data-i18n="s.cuts_fast">fast (may start a few seconds early)</option>
+        <option value="exact" data-i18n="s.cuts_exact">exact (slower, re-encodes the part)</option>
+      </select>
+    </section>
+
+    <section class="card">
       <div class="label" data-i18n="s.experimental">experimental</div>
       <label class="check"><input type="checkbox" id="previews"> <span data-i18n="s.previews">moving thumbnails from the site's preview clips</span></label>
       <p class="note" data-i18n="s.previews_hint">short silent clips (like hover previews) play as the thumbnail of the matching video, and are listed as "preview"</p>

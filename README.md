@@ -137,7 +137,7 @@ Some sites only give a file when the request comes from their own page, or answe
 Each video in the list has a **✂ full video** button. Click it and it turns into two fields: type the start and the end (`1:30`, `1:02:03` or seconds like `90`), then download. Leave the end empty to go to the end of the video. Click ✂ again to go back to the full video. Enter downloads, Esc closes the fields.
 
 - Works for YouTube and the 1000+ yt-dlp sites, and with the helper also for video files and streams on any site.
-- yt-dlp does the cutting, with exact cuts (the part is re-encoded, so it takes a little longer than a plain download). It needs `ffmpeg`.
+- yt-dlp does the cutting; it needs `ffmpeg`. By default it cuts **fast**: the part is copied as it is, about as quick as a normal download, but it can start a few seconds before your start time (a video can only be cut cleanly at certain frames). Settings → **cutting parts of a video** → **exact** cuts on the exact times instead; that re-encodes the part, so it takes longer.
 - The file gets the times in its name, like `title [1m30s-2m45s]_1080p.mp4`, so it never replaces the full video.
 - Without the helper, YouTube's **copy command** includes the part (`--download-sections`).
 

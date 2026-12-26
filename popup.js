@@ -10,6 +10,7 @@ let ytQuality = 'best';
 let helperOk = true;
 // "full video" / a part: key -> { start, end } as typed, while the part fields are open.
 const parts = new Map();
+let exactCuts = false; // setting "cutting parts"
 // Select mode: checkboxes on the items, "download all" becomes "download n selected".
 let selecting = false;
 let showWebPages = false; // the folded group of entries that only give a web page
@@ -204,7 +205,7 @@ function actionsFor(i) {
     const b = el('button', { class: 'dl', textContent: t('act.copy_cmd'), title: t('tip.copy_cmd'), onclick: () => {
       const section = sectionOf(i);
       if (section === false) return setStatus(t('err.section_invalid'));
-      copyCommand(i.url, select.value, i.referer, b, section);
+      copyCommand(i.url, select.value, i.referer, b, section && { ...section, exact: exactCuts });
     } });
     out.push(b);
     return out;
@@ -573,6 +574,7 @@ async function main() {
     if (changes.history) load();
   });
   ytQuality = (await chrome.storage.local.get('ytQuality')).ytQuality || 'best';
+  exactCuts = (await chrome.storage.local.get('cuts')).cuts === 'exact';
   helperOk = (await send({ type: 'helperStatus' }).catch(() => ({ ok: true }))).ok !== false;
 
   // Firefox lets users switch off "access all websites"; without it nothing is found.

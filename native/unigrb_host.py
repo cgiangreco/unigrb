@@ -8,8 +8,9 @@ and streams progress back. Only standard library.
 Commands (from the extension):
   {"cmd": "ping"}                                    -> {"type": "pong", ...}
   {"cmd": "download", "job": id, "url": u, "quality": q, "folder": name,
-   "section": {"start": s, "end": e}}              section (optional): only that part, in seconds
-                                                     (end null = to the end); needs ffmpeg
+   "section": {"start": s, "end": e, "exact": b}}  section (optional): only that part, in seconds
+                                                     (end null = to the end); needs ffmpeg. exact: cut
+                                                     on the exact times (re-encodes), else fast
                                                      -> progress / done / error messages
   {"cmd": "cancel", "job": id}
   {"cmd": "open", "path": p, "req": n}              opens a downloaded file -> {"type": "reply", ...}
@@ -165,11 +166,13 @@ def build_args(ytdlp, url, quality, outdir, cookies, browser, token, extra):
         # vertical 1080x1920 short counts as 1080p (a height filter would not).
         args += ["-f", "bv*+ba/b", "-S", f"res:{int(quality)}", "--merge-output-format", "mp4"]
     if extra.get("section"):
-        # Only that part. Exact cuts (re-encodes the part) rather than the nearest
-        # keyframes, which can start seconds early or with a frozen picture.
+        # Only that part. Fast: copied as it is, so it starts at the keyframe before the
+        # start (can be seconds early, or begin with a frozen picture). Exact: cut on the
+        # times, which re-encodes the part.
         start, end = extra["section"]
-        args += ["--download-sections", f"*{start:g}-{'inf' if end is None else format(end, 'g')}",
-                 "--force-keyframes-at-cuts"]
+        args += ["--download-sections", f"*{start:g}-{'inf' if end is None else format(end, 'g')}"]
+        if extra.get("exact"):
+            args += ["--force-keyframes-at-cuts"]
     if cookies:
         args += ["--cookies-from-browser", cookie_source(browser)]
     if extra.get("referer"):
@@ -464,6 +467,7 @@ def main():
                     send({"type": "error", "job": job, "error": "invalid part (start/end)"})
                     continue
                 extra["section"] = section
+                extra["exact"] = msg["section"].get("exact") is True
             t = threading.Thread(target=run_job, args=(job, url, quality, folder, browser, conflict, extra), daemon=False)
             t.start()
             threads.append(t)

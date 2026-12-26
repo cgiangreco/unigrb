@@ -216,8 +216,9 @@ function ytdlpCommand(url, quality, referer, section) {
   }
   const part = section ? ` [${sectionTag(section)}]` : '';
   const name = q === 'mp3' || q === 'm4a' ? `%(title).150B [%(id)s]${part}.%(ext)s` : `%(title).150B [%(id)s]${part}_%(height)sp.%(ext)s`;
-  // Only a part: exact cuts (needs ffmpeg).
-  if (section) args.push('--download-sections', `"*${section.start}-${section.end == null ? 'inf' : section.end}"`, '--force-keyframes-at-cuts');
+  // Only a part (needs ffmpeg); exact cuts re-encode it.
+  if (section) args.push('--download-sections', `"*${section.start}-${section.end == null ? 'inf' : section.end}"`);
+  if (section && section.exact) args.push('--force-keyframes-at-cuts');
   if (referer) args.push('--referer', `"${String(referer).replace(/"/g, '%22')}"`);
   args.push('--embed-metadata', '-o', `"${name}"`, `"${String(url).replace(/"/g, '%22')}"`);
   return args.join(' ');

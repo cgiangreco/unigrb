@@ -141,6 +141,9 @@ async function main() {
   const { multi = 'ask' } = await chrome.storage.local.get('multi');
   $('#multi').value = multi;
   $('#multi').addEventListener('change', () => chrome.storage.local.set({ multi: $('#multi').value }));
+  const { cuts = 'fast' } = await chrome.storage.local.get('cuts');
+  $('#cuts').value = cuts;
+  $('#cuts').addEventListener('change', () => chrome.storage.local.set({ cuts: $('#cuts').value }));
   const { badge = 'both' } = await chrome.storage.local.get('badge');
   $('#badge').value = badge;
   $('#badge').addEventListener('change', () => chrome.storage.local.set({ badge: $('#badge').value }));
@@ -151,6 +154,7 @@ async function main() {
   chrome.storage.local.onChanged.addListener((changes) => {
     if (changes.history) load();
     if (changes.redownload) $('#redownload').value = changes.redownload.newValue || 'ask';
+    if (changes.cuts) $('#cuts').value = changes.cuts.newValue || 'fast';
     if (changes.badge) $('#badge').value = changes.badge.newValue || 'both';
     if (changes.multi) $('#multi').value = changes.multi.newValue || 'ask';
     if (changes.previews) $('#previews').checked = !!changes.previews.newValue;

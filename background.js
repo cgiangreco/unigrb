@@ -795,6 +795,9 @@ async function download(item, opts = {}) {
     const h = await helperInfo();
     if (!h.ok) throw new Error('err.section_helper_missing');
     if (!h.sections) throw new Error('err.section_helper_old');
+    // Setting "cutting parts": fast (default) or exact.
+    const { cuts } = await chrome.storage.local.get('cuts');
+    opts = { ...opts, section: { ...opts.section, exact: cuts === 'exact' } };
     if (item.kind === 'ytdlp') return startYtdlp(item, opts.quality, opts.tabId, opts);
     return startYtdlp(item, 'best', opts.tabId, { ...opts, title: baseNameFor(item).split('/').pop() });
   }
