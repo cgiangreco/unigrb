@@ -287,8 +287,9 @@ function sectionOf(i) {
   const s = start || 0;
   if (end != null && end <= s) return false;
   if (i.duration && s >= i.duration) return false;
-  if (s === 0 && end == null) return undefined;
-  return { start: s, end: end == null || (i.duration && end >= i.duration) ? null : end };
+  const e = end == null || (i.duration && end >= i.duration) ? null : end; // the length = to the end
+  if (s === 0 && e == null) return undefined;
+  return { start: s, end: e };
 }
 
 function sameSection(a, b) {
@@ -297,35 +298,56 @@ function sameSection(a, b) {
 }
 
 // "✂ full video"; clicked, two fields for start and end; ✂ again goes back to the whole video.
+// The fields behave like number fields, in m:ss: ▲▼ (held: repeats), ↑/↓ ±1 s,
+// Shift ±10 s, PageUp/PageDown ±1 min. Prefilled with 0:00 and the video's length.
 function partRow(i) {
   if (!canPart(i)) return null;
   const p = parts.get(i.key);
   if (!p) {
     return el('div', { class: 'part' },
       el('button', { class: 'part-toggle', title: t('item.part_tip'), onclick: () => {
-        parts.set(i.key, { start: '', end: '' });
+        parts.set(i.key, { start: '0:00', end: i.duration ? fmtTime(i.duration) : '', endTouched: false });
         render();
         const f = document.querySelector(`.part-fields[data-key="${CSS.escape(i.key)}"] input`);
-        if (f) f.focus();
+        if (f) {
+          f.focus();
+          f.select();
+        }
       } }, icon('scissors', 12), el('span', {}, t('item.full'))));
   }
+  // The length arrived after the fields opened (YouTube reports it a bit later).
+  if (!p.endTouched && !p.end && i.duration) p.end = fmtTime(i.duration);
+
   const field = (which, placeholder) => {
     const input = el('input', { type: 'text', inputmode: 'decimal', class: 'part-time', value: p[which], placeholder,
       title: t(which === 'start' ? 'item.part_start' : 'item.part_end'), spellcheck: false, autocomplete: 'off' });
     input.setAttribute('aria-label', input.title);
+    const changed = () => {
+      p[which] = input.value;
+      if (which === 'end') p.endTouched = true;
+      input.closest('.part-fields').classList.toggle('bad', sectionOf(i) === false);
+    };
+    const step = (by) => {
+      let v = parseTime(input.value);
+      if (v == null || Number.isNaN(v)) v = which === 'end' ? (i.duration || parseTime(p.start) || 0) : 0;
+      v = Math.max(0, v + by);
+      if (i.duration) v = Math.min(v, i.duration);
+      input.value = fmtTime(v);
+      changed();
+    };
     // While typing, list refreshes wait (rebuilding would lose the focus).
     input.addEventListener('focus', () => (selectOpen = true));
     input.addEventListener('blur', () => {
       selectOpen = false;
       setTimeout(render, renderPending ? 400 : 0);
     });
-    input.addEventListener('input', () => {
-      p[which] = input.value;
-      const v = sectionOf(i);
-      input.closest('.part-fields').classList.toggle('bad', v === false);
-    });
+    input.addEventListener('input', changed);
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      const by = { ArrowUp: 1, ArrowDown: -1, PageUp: 60, PageDown: -60 }[e.key];
+      if (by) {
+        e.preventDefault();
+        step(e.shiftKey && Math.abs(by) === 1 ? by * 10 : by);
+      } else if (e.key === 'Enter') {
         input.blur();
         start(i, null);
       } else if (e.key === 'Escape') {
@@ -334,7 +356,26 @@ function partRow(i) {
         input.blur();
       }
     });
-    return input;
+    // ▲▼ like a number field's; held down they repeat. They keep the focus in the field.
+    const spin = (by, label) => {
+      const btn = el('button', { class: 'spin', tabindex: -1, 'aria-hidden': 'true' }, label);
+      let timer = 0;
+      const stop = () => clearTimeout(timer);
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        if (document.activeElement !== input) input.focus();
+        step(e.shiftKey ? by * 10 : by);
+        const again = (delay) => (timer = setTimeout(() => {
+          step(by);
+          again(60);
+        }, delay));
+        again(400);
+      });
+      btn.addEventListener('mouseup', stop);
+      btn.addEventListener('mouseleave', stop);
+      return btn;
+    };
+    return el('span', { class: 'part-num' }, input, el('span', { class: 'spins' }, spin(1, '▴'), spin(-1, '▾')));
   };
   const back = el('button', { class: 'part-toggle on', title: t('item.part_back'), onclick: () => {
     parts.delete(i.key);
@@ -345,9 +386,20 @@ function partRow(i) {
       back,
       field('start', '0:00'),
       el('span', { class: 'part-dash' }, '–'),
-      field('end', i.duration ? fmtDur(i.duration) : t('item.part_end_ph')),
-      // The length stays in view while typing (the placeholder goes away).
-      i.duration ? el('span', { class: 'part-len' }, '/ ' + fmtDur(i.duration)) : null));
+      field('end', t('item.part_end_ph')),
+      // The length stays in view while typing.
+      i.duration ? el('span', { class: 'part-len' }, '/ ' + fmtTime(i.duration)) : null));
+}
+
+// 754 -> "12:34", 3723 -> "1:02:03", 7.5 -> "0:07.5" (tenths kept, as typed)
+function fmtTime(v) {
+  const tenths = Math.round(v * 10);
+  const total = Math.floor(tenths / 10);
+  const frac = tenths % 10;
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, '0') + (frac ? '.' + frac : '');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
 
 // ---------- list ----------
