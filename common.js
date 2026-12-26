@@ -33,6 +33,30 @@ function fmtDur(s) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
 
+// "1:30", "1:02:03", "90" or "90.5" -> seconds; '' -> null; anything else -> NaN.
+function parseTime(str) {
+  const s = String(str || '').trim().replace(',', '.');
+  if (!s) return null;
+  const m = /^(?:(\d+):)?(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(s);
+  if (!m) return NaN;
+  const parts = [m[1], m[2], m[3]].filter((x) => x != null).map(Number);
+  if (parts.length > 1 && parts.slice(1).some((x) => x >= 60)) return NaN; // 1:75
+  return parts.reduce((a, x) => a * 60 + x, 0);
+}
+
+// Seconds as a file-name-safe time, like the helper's: 65 -> 1m05s, 3723 -> 1h02m03s.
+function clockTag(t) {
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const sec = t % 60;
+  const ss = Number.isInteger(sec) ? String(sec).padStart(2, '0') : sec.toFixed(1).padStart(4, '0');
+  return (h ? `${h}h${String(m).padStart(2, '0')}m` : `${m}m`) + ss + 's';
+}
+
+function sectionTag(sec) {
+  return clockTag(sec.start) + '-' + (sec.end == null ? 'end' : clockTag(sec.end));
+}
+
 function hostOf(url) {
   try {
     return new URL(url).hostname.replace(/^www\./, '');
@@ -146,6 +170,7 @@ const ICONS = {
     'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z',
     { tag: 'circle', cx: 12, cy: 12, r: 3 },
   ],
+  scissors: [{ tag: 'circle', cx: 6, cy: 6, r: 3 }, 'M8.12 8.12 12 12', 'M20 4 8.12 15.88', { tag: 'circle', cx: 6, cy: 18, r: 3 }, 'M14.8 14.8 20 20'],
   external: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
 };
 
@@ -179,7 +204,7 @@ function iconButton(name, title, onclick, cls = '') {
 // Returns a promise that resolves to true, or false when the file is gone.
 // Without the helper: a yt-dlp command to paste into a terminal. Same quality choices and
 // file naming as the helper. Double quotes work in bash, zsh, fish, PowerShell and cmd.
-function ytdlpCommand(url, quality, referer) {
+function ytdlpCommand(url, quality, referer, section) {
   const q = String(quality || 'best');
   const args = ['yt-dlp'];
   if (q === 'mp3') args.push('-f', '"ba/b"', '-x', '--audio-format', 'mp3', '--audio-quality', '0');
@@ -189,7 +214,10 @@ function ytdlpCommand(url, quality, referer) {
     if (/^\d+$/.test(q)) args.push('-S', 'res:' + q);
     args.push('--merge-output-format', 'mp4');
   }
-  const name = q === 'mp3' || q === 'm4a' ? '%(title).150B [%(id)s].%(ext)s' : '%(title).150B [%(id)s]_%(height)sp.%(ext)s';
+  const part = section ? ` [${sectionTag(section)}]` : '';
+  const name = q === 'mp3' || q === 'm4a' ? `%(title).150B [%(id)s]${part}.%(ext)s` : `%(title).150B [%(id)s]${part}_%(height)sp.%(ext)s`;
+  // Only a part: exact cuts (needs ffmpeg).
+  if (section) args.push('--download-sections', `"*${section.start}-${section.end == null ? 'inf' : section.end}"`, '--force-keyframes-at-cuts');
   if (referer) args.push('--referer', `"${String(referer).replace(/"/g, '%22')}"`);
   args.push('--embed-metadata', '-o', `"${name}"`, `"${String(url).replace(/"/g, '%22')}"`);
   return args.join(' ');

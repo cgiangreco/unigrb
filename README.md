@@ -27,7 +27,7 @@
 
 ## what it does
 
-unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It finds the videos and pictures on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites with `yt-dlp` installed on your computer. It also has a preview tab, puts what's on your screen right now at the top of the list, and names Instagram downloads by account, date and post. On other sites the Photos tab lists the page's large pictures (no icons or avatars), in full size where the site has it: X originals, gallery links to the big file, the largest `srcset` size.
+unigrb is a Manifest V3 browser extension for Chromium browsers and Firefox. It finds the videos and pictures on any page and downloads them, including **Instagram** (posts, reels, carousels, stories/highlights), **Threads**, **Facebook** and **X**, plus **YouTube** and 1000+ other sites with `yt-dlp` installed on your computer. It can also download **just a part of a video** (start and end time), has a preview tab, puts what's on your screen right now at the top of the list, and names Instagram downloads by account, date and post. On other sites the Photos tab lists the page's large pictures (no icons or avatars), in full size where the site has it: X originals, gallery links to the big file, the largest `srcset` size.
 
 ## install (brave / chrome / edge / vivaldi)
 
@@ -79,6 +79,7 @@ The helper isn't in the extension zips: get it from the repo (clone it, or **Sou
 
 - If YouTube asks to sign in ("confirm you're not a bot", age-restricted, private, members-only), it retries once with the cookies of the browser profile unigrb runs in, so being logged in to YouTube there helps.
 - Several YouTube downloads run one after another, not all at once, so YouTube doesn't flag them as a bot.
+- Downloads [only a part of a video](#only-a-part-of-a-video) when you set a start and end. If an older helper is installed, the popup says so: update the folder you installed it from (`git pull`, or the new source zip), no need to run `install.sh` again unless the folder moved.
 - Streams and video files without a thumbnail get one frame as thumbnail through `ffmpeg` (if installed), unless the page has its own thumbnail for the video.
 - It uses the newest yt-dlp it finds (`/usr/bin`, `/usr/local/bin`, `~/.local/bin`) and only opens or deletes files inside your Downloads folder.
 
@@ -130,6 +131,15 @@ Some sites only give a file when the request comes from their own page, or answe
   - Instagram/Threads: tracks the visible post/reel links and the post, reel or story open in the address bar.
   - Other sites: tracks visible `<video>` elements and whatever the player is requesting.
 - Click a thumbnail or title to open the **preview tab**: player or image, ←/→ (or the strip at the bottom) to go through the list, Space to play/pause, D to download. Photos fit the window; click a large photo to see it at full resolution and scroll around (click or Esc to fit it again). The popup reuses an open preview tab.
+
+## only a part of a video
+
+Each video in the list has a **✂ full video** button. Click it and it turns into two fields: type the start and the end (`1:30`, `1:02:03` or seconds like `90`), then download. Leave the end empty to go to the end of the video. Click ✂ again to go back to the full video. Enter downloads, Esc closes the fields.
+
+- Works for YouTube and the 1000+ yt-dlp sites, and with the helper also for video files and streams on any site.
+- yt-dlp does the cutting, with exact cuts (the part is re-encoded, so it takes a little longer than a plain download). It needs `ffmpeg`.
+- The file gets the times in its name, like `title [1m30s-2m45s]_1080p.mp4`, so it never replaces the full video.
+- Without the helper, YouTube's **copy command** includes the part (`--download-sections`).
 
 ## instagram tips
 

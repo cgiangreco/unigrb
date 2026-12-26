@@ -7,7 +7,9 @@ and streams progress back. Only standard library.
 
 Commands (from the extension):
   {"cmd": "ping"}                                    -> {"type": "pong", ...}
-  {"cmd": "download", "job": id, "url": u, "quality": q, "folder": name}
+  {"cmd": "download", "job": id, "url": u, "quality": q, "folder": name,
+   "section": {"start": s, "end": e}}              section (optional): only that part, in seconds
+                                                     (end null = to the end); needs ffmpeg
                                                      -> progress / done / error messages
   {"cmd": "cancel", "job": id}
   {"cmd": "open", "path": p, "req": n}              opens a downloaded file -> {"type": "reply", ...}
@@ -146,7 +148,9 @@ def build_args(ytdlp, url, quality, outdir, cookies, browser, token, extra):
         "--print", "after_move:VGRES %(width)s %(height)s",
         # Each job downloads under its own temporary name, so yt-dlp never skips a
         # file that already exists; final_name() renames it afterwards.
-        "-o", os.path.join(outdir, (extra.get("name") or "%(title).150B [%(id)s]") + f".unigrb-{token}.%(ext)s"),
+        "-o", os.path.join(outdir, (extra.get("name") or "%(title).150B [%(id)s]")
+                           + (f" [{section_tag(extra['section'])}]" if extra.get("section") else "")
+                           + f".unigrb-{token}.%(ext)s"),
         "--embed-metadata",
         "--force-overwrites",
     ]
@@ -160,6 +164,12 @@ def build_args(ytdlp, url, quality, outdir, cookies, browser, token, extra):
         # -S res:N prefers the best stream whose *smaller* side is <= N, so a
         # vertical 1080x1920 short counts as 1080p (a height filter would not).
         args += ["-f", "bv*+ba/b", "-S", f"res:{int(quality)}", "--merge-output-format", "mp4"]
+    if extra.get("section"):
+        # Only that part. Exact cuts (re-encodes the part) rather than the nearest
+        # keyframes, which can start seconds early or with a frozen picture.
+        start, end = extra["section"]
+        args += ["--download-sections", f"*{start:g}-{'inf' if end is None else format(end, 'g')}",
+                 "--force-keyframes-at-cuts"]
     if cookies:
         args += ["--cookies-from-browser", cookie_source(browser)]
     if extra.get("referer"):
@@ -169,6 +179,35 @@ def build_args(ytdlp, url, quality, outdir, cookies, browser, token, extra):
         args += ["--referer", ref, "--add-header", "Origin:" + re.match(r"^https?://[^/]+", ref).group(0)]
     args += ["--", url]
     return args
+
+
+def clock(t):
+    """Seconds as a file-name-safe time: 65 -> 1m05s, 3723 -> 1h02m03s, 7.5 -> 0m07.5s."""
+    h, rest = divmod(t, 3600)
+    m, sec = divmod(rest, 60)
+    sec_s = f"{sec:02.0f}" if sec == int(sec) else f"{sec:04.1f}"
+    return (f"{int(h)}h{int(m):02d}m" if h else f"{int(m)}m") + sec_s + "s"
+
+
+def section_tag(section):
+    start, end = section
+    return clock(start) + "-" + ("end" if end is None else clock(end))
+
+
+def parse_section(raw):
+    """{"start": s, "end": e} -> (start, end or None), or None when invalid or the whole video."""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        start = float(raw.get("start") or 0)
+        end = None if raw.get("end") in (None, "") else float(raw["end"])
+    except (TypeError, ValueError):
+        return None
+    if start < 0 or start > 1e6 or (end is not None and (end <= start or end > 1e6)):
+        return None
+    if start == 0 and end is None:
+        return None
+    return (start, end)
 
 
 def is_web_page(path):
@@ -401,7 +440,9 @@ def main():
         if cmd == "ping":
             found = find_ytdlp()
             send({"type": "pong", "req": msg.get("req"), "ytdlp": found[0] if found else None,
-                  "version": found[1] if found else None, "folder": download_dir()})
+                  "version": found[1] if found else None, "folder": download_dir(),
+                  # Understands "section" in download (only a part of the video).
+                  "sections": True})
         elif cmd == "download":
             job = str(msg.get("job", ""))[:64]
             url = str(msg.get("url", ""))
@@ -417,6 +458,12 @@ def main():
                 extra["referer"] = msg["referer"]
             if msg.get("title"):
                 extra["name"] = output_name(msg["title"])
+            if "section" in msg:
+                section = parse_section(msg["section"])
+                if not section:
+                    send({"type": "error", "job": job, "error": "invalid part (start/end)"})
+                    continue
+                extra["section"] = section
             t = threading.Thread(target=run_job, args=(job, url, quality, folder, browser, conflict, extra), daemon=False)
             t.start()
             threads.append(t)

@@ -8,6 +8,8 @@ const status = new Map();
 const QUALITIES = ['best', '2160', '1440', '1080', '720', '480', '360', 'mp3', 'm4a'];
 let ytQuality = 'best';
 let helperOk = true;
+// "full video" / a part: key -> { start, end } as typed, while the part fields are open.
+const parts = new Map();
 // Select mode: checkboxes on the items, "download all" becomes "download n selected".
 let selecting = false;
 let showWebPages = false; // the folded group of entries that only give a web page
@@ -52,6 +54,13 @@ function qualitySelect() {
 }
 
 async function start(i, select, extra = {}) {
+  const section = sectionOf(i);
+  if (section === false) {
+    status.set(i.key, { text: t('act.failed'), cls: 'fail', title: t('err.section_invalid') });
+    render();
+    return;
+  }
+  if (section) extra = { ...extra, section };
   status.set(i.key, { text: '…', cls: 'busy' });
   render();
   const r = await send({ type: 'download', key: i.key, quality: select ? select.value : undefined, ...extra })
@@ -168,13 +177,14 @@ function openSaved(i, h) {
 
 function actionsFor(i) {
   const out = [];
-  const h = i.hist;
+  // "saved" only when that download was this same part (or both the whole video).
+  const h = i.hist && sameSection(i.hist.section, sectionOf(i)) ? i.hist : null;
   const j = i.job;
   const st = status.get(i.key);
   const isYt = i.kind === 'ytdlp';
 
   // yt-dlp job in progress (YouTube, or a stream handed to yt-dlp): progress + cancel.
-  if ((isYt || i.kind === 'hls' || i.needsReferer) && j && j.status === 'running') {
+  if (j && j.status === 'running') {
     const pct = typeof j.percent === 'number' ? Math.floor(j.percent) + '%' : '';
     const text = j.stage === 'processing' ? t('act.merging') : j.stage === 'downloading' ? pct
       : j.stage === 'queued' ? t('act.queued') : t('act.starting');
@@ -191,7 +201,11 @@ function actionsFor(i) {
 
   // No helper: copy a yt-dlp command instead (works on any system with yt-dlp).
   if (isYt && !helperOk) {
-    const b = el('button', { class: 'dl', textContent: t('act.copy_cmd'), title: t('tip.copy_cmd'), onclick: () => copyCommand(i.url, select.value, i.referer, b) });
+    const b = el('button', { class: 'dl', textContent: t('act.copy_cmd'), title: t('tip.copy_cmd'), onclick: () => {
+      const section = sectionOf(i);
+      if (section === false) return setStatus(t('err.section_invalid'));
+      copyCommand(i.url, select.value, i.referer, b, section);
+    } });
     out.push(b);
     return out;
   }
@@ -251,6 +265,86 @@ function actionsFor(i) {
   }
   out.push(el('button', { class: cls, textContent: label, title: tip, disabled: !!(st && st.cls === 'busy'), onclick: () => start(i, select) }));
   return out;
+}
+
+// ---------- only a part of the video ----------
+
+// Videos yt-dlp can cut: yt-dlp items (without the helper, in the copied command), and
+// with the helper also files and streams.
+function canPart(i) {
+  if (i.webPage || blockedReason(i)) return false;
+  return i.kind === 'ytdlp' || ((i.kind === 'video' || i.kind === 'hls') && helperOk);
+}
+
+// undefined: the whole video; { start, end } (seconds, end null = to the end); false: not valid.
+function sectionOf(i) {
+  const p = parts.get(i.key);
+  if (!p || !canPart(i)) return undefined;
+  const start = parseTime(p.start);
+  const end = parseTime(p.end);
+  if (Number.isNaN(start) || Number.isNaN(end)) return false;
+  const s = start || 0;
+  if (end != null && end <= s) return false;
+  if (i.duration && s >= i.duration) return false;
+  if (s === 0 && end == null) return undefined;
+  return { start: s, end: end == null || (i.duration && end >= i.duration) ? null : end };
+}
+
+function sameSection(a, b) {
+  if (!a || !b) return !a && !b;
+  return a.start === b.start && (a.end ?? null) === (b.end ?? null);
+}
+
+// "✂ full video"; clicked, two fields for start and end; ✂ again goes back to the whole video.
+function partRow(i) {
+  if (!canPart(i)) return null;
+  const p = parts.get(i.key);
+  if (!p) {
+    return el('div', { class: 'part' },
+      el('button', { class: 'part-toggle', title: t('item.part_tip'), onclick: () => {
+        parts.set(i.key, { start: '', end: '' });
+        render();
+        const f = document.querySelector(`.part-fields[data-key="${CSS.escape(i.key)}"] input`);
+        if (f) f.focus();
+      } }, icon('scissors', 12), el('span', {}, t('item.full'))));
+  }
+  const field = (which, placeholder) => {
+    const input = el('input', { type: 'text', inputmode: 'decimal', class: 'part-time', value: p[which], placeholder,
+      title: t(which === 'start' ? 'item.part_start' : 'item.part_end'), spellcheck: false, autocomplete: 'off' });
+    input.setAttribute('aria-label', input.title);
+    // While typing, list refreshes wait (rebuilding would lose the focus).
+    input.addEventListener('focus', () => (selectOpen = true));
+    input.addEventListener('blur', () => {
+      selectOpen = false;
+      setTimeout(render, renderPending ? 400 : 0);
+    });
+    input.addEventListener('input', () => {
+      p[which] = input.value;
+      const v = sectionOf(i);
+      input.closest('.part-fields').classList.toggle('bad', v === false);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        input.blur();
+        start(i, null);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        parts.delete(i.key);
+        input.blur();
+      }
+    });
+    return input;
+  };
+  const back = el('button', { class: 'part-toggle on', title: t('item.part_back'), onclick: () => {
+    parts.delete(i.key);
+    render();
+  } }, icon('scissors', 12));
+  return el('div', { class: 'part' },
+    el('div', { class: 'part-fields' + (sectionOf(i) === false ? ' bad' : ''), 'data-key': i.key },
+      back,
+      field('start', '0:00'),
+      el('span', { class: 'part-dash' }, '–'),
+      field('end', i.duration ? fmtDur(i.duration) : t('item.part_end_ph'))));
 }
 
 // ---------- list ----------
@@ -347,6 +441,7 @@ function render() {
             el('span', { class: 'badge' }, i.source === 'network' ? kindLabel(i) : i.source || 'page'),
             i.preview ? el('span', { class: 'badge preview', title: t('item.preview_tip') }, t('item.preview')) : null,
             d.meta),
+          partRow(i),
         ),
         el('div', { class: 'actions' },
           actionsFor(i),
@@ -380,8 +475,8 @@ function thumbOf(i) {
   return node;
 }
 
-function copyCommand(url, quality, referer, button) {
-  navigator.clipboard.writeText(ytdlpCommand(url, quality, referer)).then(() => {
+function copyCommand(url, quality, referer, button, section) {
+  navigator.clipboard.writeText(ytdlpCommand(url, quality, referer, section)).then(() => {
     setStatus(t('popup.cmd_copied'));
     if (!button) return;
     const label = button.textContent;

@@ -788,6 +788,16 @@ function zipName(list) {
 }
 
 async function download(item, opts = {}) {
+  // Only a part of the video: yt-dlp cuts it (helper only; files and streams too).
+  if (opts.section) {
+    if (item.drm) throw new Error('err.drm');
+    if (!['ytdlp', 'video', 'hls'].includes(item.kind)) throw new Error('err.section_kind');
+    const h = await helperInfo();
+    if (!h.ok) throw new Error('err.section_helper_missing');
+    if (!h.sections) throw new Error('err.section_helper_old');
+    if (item.kind === 'ytdlp') return startYtdlp(item, opts.quality, opts.tabId, opts);
+    return startYtdlp(item, 'best', opts.tabId, { ...opts, title: baseNameFor(item).split('/').pop() });
+  }
   if (item.kind === 'ytdlp') return startYtdlp(item, opts.quality, opts.tabId, opts);
   // opts.conflict: 'replace' (overwrite / delete the old file) or 'keep' (keep both)
   // opts.replaces: history id of the earlier download this one replaces
@@ -1195,11 +1205,27 @@ function onNative(m) {
 // Is the helper installed? Cached briefly; the popup asks every time it opens.
 let helperCache = null;
 async function helperAvailable() {
-  if (helperCache && Date.now() - helperCache.at < 30000) return helperCache.ok;
+  return (await helperInfo()).ok;
+}
+
+// ok: the helper answers. sections: it can download only a part (older helpers would
+// ignore the part and download the whole video).
+async function helperInfo() {
+  if (helperCache && Date.now() - helperCache.at < 30000) return helperCache;
   const r = await pingHelper();
   const ok = !(r && r.error === 'err.helper_missing');
-  helperCache = { ok, at: Date.now() };
-  return ok;
+  helperCache = { ok, sections: !!(r && r.sections), at: Date.now() };
+  return helperCache;
+}
+
+// A part of the video from the popup: { start, end } in seconds, end null = to the end.
+function cleanSection(raw) {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const start = Number(raw.start) || 0;
+  const end = raw.end == null || raw.end === '' ? null : Number(raw.end);
+  if (!Number.isFinite(start) || start < 0 || (end !== null && (!Number.isFinite(end) || end <= start))) throw new Error('err.section_invalid');
+  if (start === 0 && end === null) return undefined; // the whole video
+  return { start, end };
 }
 
 function pingHelper() {
@@ -1225,10 +1251,11 @@ async function startYtdlp(item, quality, tabId, opts = {}) {
   jobs[id] = {
     id, key: item.key, tabId, url: item.url, title: item.title || item.pageTitle || item.url,
     quality, status: 'running', stage: 'starting', percent: 0, startedAt: Date.now(),
+    section: opts.section,
   };
   saveJobs();
   const src = await tabInfo(tabId);
-  await histAdd({ ...histMeta(item), method: 'ytdlp', jobId: id, quality, status: 'running', replaces, private: (src && src.incognito) || undefined });
+  await histAdd({ ...histMeta(item), method: 'ytdlp', jobId: id, quality, section: opts.section, status: 'running', replaces, private: (src && src.incognito) || undefined });
   const folder = item.source === 'youtube' ? 'YouTube' : item.kind === 'hls' ? 'Streams' : 'yt-dlp';
   try {
     nativePort().postMessage({
@@ -1236,6 +1263,7 @@ async function startYtdlp(item, quality, tabId, opts = {}) {
       // A stream found on a page: yt-dlp needs the frame's address, and a readable name.
       referer: item.referer || (item.kind === 'hls' || item.needsReferer ? item.pageUrl : undefined),
       title: opts.title || (item.source === 'yt-dlp' && /#ytdlp/.test(item.key) ? item.title : undefined),
+      ...(opts.section ? { section: opts.section } : {}),
     });
   } catch (e) {
     jobs[id].status = 'error';
@@ -1487,7 +1515,7 @@ async function handle(msg, sender) {
     case 'ping':
       return pingHelper();
     case 'helperStatus':
-      return { ok: await helperAvailable() };
+      return (({ ok, sections }) => ({ ok, sections }))(await helperInfo());
     case 'ytdlpPage': {
       // Fallback for any site yt-dlp knows: download the tab's page URL.
       const t = await chrome.tabs.get(msg.tabId);
@@ -1553,7 +1581,7 @@ async function handle(msg, sender) {
     case 'download': {
       const item = s && s.items[msg.key];
       if (!item) throw new Error('err.not_found');
-      return download(item, { quality: msg.quality, tabId: msg.tabId, conflict: msg.conflict, replaces: msg.replaces });
+      return download(item, { quality: msg.quality, tabId: msg.tabId, conflict: msg.conflict, replaces: msg.replaces, section: cleanSection(msg.section) });
     }
     case 'downloadMany': {
       let started = 0;
