@@ -663,7 +663,13 @@
     for (const p of document.querySelectorAll('#movie_player, #shorts-player, .html5-video-player')) {
       try {
         const d = typeof p.getVideoData === 'function' && p.getVideoData();
-        if (d && d.video_id === id && d.title) return { title: String(d.title).slice(0, 300), user: d.author ? String(d.author).slice(0, 100) : undefined };
+        if (d && d.video_id === id && d.title) {
+          const len = typeof p.getDuration === 'function' ? Number(p.getDuration()) : 0;
+          return {
+            title: String(d.title).slice(0, 300), user: d.author ? String(d.author).slice(0, 100) : undefined,
+            duration: Number.isFinite(len) && len > 0 && !(d.isLive) ? Math.round(len) : undefined,
+          };
+        }
       } catch {
         /* not ready */
       }

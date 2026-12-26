@@ -345,7 +345,9 @@ function partRow(i) {
       back,
       field('start', '0:00'),
       el('span', { class: 'part-dash' }, '–'),
-      field('end', i.duration ? fmtDur(i.duration) : t('item.part_end_ph'))));
+      field('end', i.duration ? fmtDur(i.duration) : t('item.part_end_ph')),
+      // The length stays in view while typing (the placeholder goes away).
+      i.duration ? el('span', { class: 'part-len' }, '/ ' + fmtDur(i.duration)) : null));
 }
 
 // ---------- list ----------

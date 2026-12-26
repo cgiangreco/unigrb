@@ -335,3 +335,4 @@ button.part-toggle.on { padding: 1px 5px; border-color: transparent; background:
 .part-time:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .part-fields.bad .part-time { border-color: #e5484d; }
 .part-dash { color: var(--muted); font-size: 12px; }
+.part-len { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; margin-inline-start: 2px; }

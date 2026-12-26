@@ -633,7 +633,8 @@ async function probePlaylist(tabId, item, given) {
   item.fp = playlistPrint(lines, item.url);
   // Live streams (cam widgets, live TV) never end: yt-dlp would record forever and hold
   // up every other download. unigrb saves finished videos, so they stay off the list.
-  if (await isLive(text, lines, item.url)) {
+  const probe = {};
+  if (await isLive(text, lines, item.url, probe)) {
     s.hidden[keyOf(item.url)] = true;
     save(tabId);
     return;
@@ -659,14 +660,14 @@ async function probePlaylist(tabId, item, given) {
       }
     }
     item.variants = variants;
+    if (probe.duration) item.duration = probe.duration; // from the first variant
     if (best) {
       item.width = best.w;
       item.height = best.h;
     }
   } else {
-    let dur = 0;
-    for (const l of lines) if (l.startsWith('#EXTINF:')) dur += parseFloat(l.slice(8)) || 0;
-    if (dur) item.duration = Math.round(dur);
+    const dur = playlistLength(lines);
+    if (dur) item.duration = dur;
   }
   save(tabId);
 }
@@ -677,14 +678,25 @@ function liveMedia(text) {
   return text.includes('#EXTINF') && !text.includes('#EXT-X-ENDLIST') && !/#EXT-X-PLAYLIST-TYPE:\s*VOD/i.test(text);
 }
 
-async function isLive(text, lines, base) {
+function playlistLength(lines) {
+  let dur = 0;
+  for (const l of lines) if (l.startsWith('#EXTINF:')) dur += parseFloat(l.slice(8)) || 0;
+  return Math.round(dur);
+}
+
+// out.duration: the length, read from the first variant of a master playlist.
+async function isLive(text, lines, base, out = {}) {
   if (!text.includes('#EXT-X-STREAM-INF')) return liveMedia(text);
   const i = lines.findIndex((l) => l.startsWith('#EXT-X-STREAM-INF'));
   const next = lines.slice(i + 1).find((l) => l.trim() && !l.trim().startsWith('#'));
   if (!next) return false;
   try {
     const r = await fetch(new URL(next.trim(), base).href, { credentials: 'include' });
-    return r.ok && liveMedia(await r.text());
+    if (!r.ok) return false;
+    const variant = await r.text();
+    if (liveMedia(variant)) return true;
+    out.duration = playlistLength(variant.split(/\r?\n/)) || undefined;
+    return false;
   } catch {
     return false;
   }
