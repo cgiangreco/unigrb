@@ -315,12 +315,16 @@ function partRow(i) {
         }
       } }, icon('scissors', 12), el('span', {}, t('item.full'))));
   }
-  // The length arrived after the fields opened (YouTube reports it a bit later).
-  if (!p.endTouched && !p.end && i.duration) p.end = fmtTime(i.duration);
+  // Until the end is changed by hand it follows the length (which can arrive, or get
+  // more exact, after the fields opened).
+  if (!p.endTouched && i.duration) p.end = fmtTime(i.duration);
+  // As wide as the longest time ("3:18:54" or "12:34"), so the row stays one line.
+  const width = i.duration >= 3600 ? '7.6ch' : '5.4ch';
 
   const field = (which, placeholder) => {
     const input = el('input', { type: 'text', inputmode: 'decimal', class: 'part-time', value: p[which], placeholder,
-      title: t(which === 'start' ? 'item.part_start' : 'item.part_end'), spellcheck: false, autocomplete: 'off' });
+      title: t(which === 'start' ? 'item.part_start' : 'item.part_end') + (which === 'end' && i.duration ? ' · ' + fmtTime(i.duration) : ''),
+      spellcheck: false, autocomplete: 'off', style: `width:${width}` });
     input.setAttribute('aria-label', input.title);
     const changed = () => {
       p[which] = input.value;
@@ -386,9 +390,7 @@ function partRow(i) {
       back,
       field('start', '0:00'),
       el('span', { class: 'part-dash' }, '–'),
-      field('end', t('item.part_end_ph')),
-      // The length stays in view while typing.
-      i.duration ? el('span', { class: 'part-len' }, '/ ' + fmtTime(i.duration)) : null));
+      field('end', t('item.part_end_ph'))));
 }
 
 // 754 -> "12:34", 3723 -> "1:02:03", 7.5 -> "0:07.5" (tenths kept, as typed)
