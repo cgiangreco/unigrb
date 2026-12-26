@@ -9,7 +9,12 @@ const QUALITIES = ['best', '2160', '1440', '1080', '720', '480', '360', 'mp3', '
 let ytQuality = 'best';
 let helperOk = true;
 // "full video" / a part: key -> { start, end } as typed, while the part fields are open.
+// Kept per tab for the browser session, so the times are still set when the popup
+// opens again (e.g. after closing it while the part downloads).
 const parts = new Map();
+function saveParts() {
+  chrome.storage.session.set({ ['parts:' + tabId]: Object.fromEntries([...parts].slice(-100)) }).catch(() => {});
+}
 let exactCuts = false; // setting "cutting parts"
 // Select mode: checkboxes on the items, "download all" becomes "download n selected".
 let selecting = false;
@@ -308,6 +313,7 @@ function partRow(i) {
     return el('div', { class: 'part' },
       el('button', { class: 'part-toggle', title: t('item.part_tip'), onclick: () => {
         parts.set(i.key, { start: '0:00', end: i.duration ? fmtTime(i.duration) : '', endTouched: false });
+        saveParts();
         render();
         const f = document.querySelector(`.part-fields[data-key="${CSS.escape(i.key)}"] input`);
         if (f) {
@@ -330,6 +336,7 @@ function partRow(i) {
     const changed = () => {
       p[which] = input.value;
       if (which === 'end') p.endTouched = true;
+      saveParts();
       input.closest('.part-fields').classList.toggle('bad', sectionOf(i) === false);
       // The list waits while typing; this row's buttons follow right away ("saved" for
       // another part turns back into "download").
@@ -363,6 +370,7 @@ function partRow(i) {
       } else if (e.key === 'Escape') {
         e.preventDefault();
         parts.delete(i.key);
+        saveParts();
         input.blur();
       }
     });
@@ -389,6 +397,7 @@ function partRow(i) {
   };
   const back = el('button', { class: 'part-toggle on', title: t('item.part_back'), onclick: () => {
     parts.delete(i.key);
+    saveParts();
     render();
   } }, icon('scissors', 12));
   return el('div', { class: 'part' },
@@ -592,6 +601,8 @@ async function main() {
   await I18N.init();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab ? tab.id : -1;
+  const saved = (await chrome.storage.session.get('parts:' + tabId).catch(() => ({})))['parts:' + tabId];
+  for (const [k, v] of Object.entries(saved || {})) if (v && typeof v === 'object') parts.set(k, v);
 
   $('#settings-slot').replaceWith(iconButton('settings', t('app.settings'), () => {
     chrome.runtime.openOptionsPage();

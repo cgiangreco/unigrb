@@ -1594,6 +1594,7 @@ async function handle(msg, sender) {
       return { ok: true };
     case 'clear':
       clearTab(msg.tabId);
+      chrome.storage.session.remove('parts:' + msg.tabId).catch(() => {});
       return { ok: true };
     case 'download': {
       const item = s && s.items[msg.key];
@@ -1642,5 +1643,6 @@ async function handle(msg, sender) {
 }
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  chrome.storage.session.remove('parts:' + tabId).catch(() => {}); // part times set in the popup
   init().then(() => clearTab(tabId));
 });
