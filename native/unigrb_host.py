@@ -170,7 +170,10 @@ def build_args(ytdlp, url, quality, outdir, cookies, browser, token, extra):
         # start (can be seconds early, or begin with a frozen picture). Exact: cut on the
         # times, which re-encodes the part.
         start, end = extra["section"]
-        args += ["--download-sections", f"*{start:g}-{'inf' if end is None else format(end, 'g')}"]
+        args += ["--download-sections", f"*{start:g}-{'inf' if end is None else format(end, 'g')}",
+                 # --print makes yt-dlp quiet, and that silences ffmpeg, whose progress
+                 # lines are the only progress there is for a part.
+                 "--no-quiet"]
         if extra.get("exact"):
             args += ["--force-keyframes-at-cuts"]
     if cookies:
@@ -298,7 +301,8 @@ def remove_pieces(outdir, token):
 
 # ffmpeg's own progress line, when yt-dlp lets ffmpeg download (parts of a video):
 # "frame=  950 fps=... size=  3072KiB time=00:00:38.20 bitrate=... speed=3.05x"
-FFMPEG_PROGRESS = re.compile(r"\btime=(\d+):(\d\d):(\d\d(?:\.\d+)?)\b.*?(?:speed=\s*([\d.]+x))?\s*$")
+FFMPEG_PROGRESS = re.compile(r"\btime=(\d+):(\d\d):(\d\d(?:\.\d+)?)")
+FFMPEG_SPEED = re.compile(r"\bspeed=\s*([\d.]+(?:e[+-]?\d+)?)x")
 
 
 def run_attempts(job, found, url, quality, outdir, browser, conflict, token, extra):
@@ -336,8 +340,11 @@ def run_attempts(job, found, url, quality, outdir, browser, conflict, token, ext
                 now = time.monotonic()
                 if now - last_sent > 0.4:
                     last_sent = now
+                    sp = FFMPEG_SPEED.search(line)
+                    v = float(sp.group(1)) if sp else 0
+                    speed = (f"{v:.3g}x" if v < 100 else f"{v:.0f}x") if sp else ""
                     msg = {"type": "progress", "job": job, "stage": "downloading", "done": round(done, 1),
-                           "speed": m.group(4) or "", "eta": ""}
+                           "speed": speed, "eta": ""}
                     if part_len:
                         msg["percent"] = min(99.0, done / part_len * 100)
                     send(msg)
